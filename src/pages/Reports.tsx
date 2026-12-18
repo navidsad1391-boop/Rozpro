@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, formatMoney, formatDate, toInputDate } from '../api';
-import { EmptyState, ErrorMessage, Field, Icon, Loading, PageHeader } from '../components';
+import { EmptyState, ErrorMessage, Field, Loading, PageHeader } from '../components';
+import DownloadButton from '../DownloadButton';
 import type { Row } from '../types';
 
 function periodRange(period: string) {
@@ -36,7 +37,7 @@ export default function Reports() {
   const maxSale = Math.max(...(sales?.series || []).map((row: Row) => Number(row.value)), 1);
 
   return <section className="page">
-    <PageHeader title="گزارش‌های مدیریتی" subtitle="فروش، سود هر خدمت، عملکرد کارکنان و خروجی داده‌محور" actions={<><a className="button button-secondary" href={`/api/reports/export?type=orders&format=excel&from=${from}&to=${to}`} download><Icon name="download" size={16} />Excel سفارش‌ها</a><a className="button button-secondary" href={`/api/reports/export?type=orders&format=pdf&from=${from}&to=${to}`} download><Icon name="download" size={16} />PDF سفارش‌ها</a><a className="button button-secondary" href={`/api/reports/export?type=inventory&format=excel`} download><Icon name="download" size={16} />Excel انبار</a></>} />
+    <PageHeader title="گزارش‌های مدیریتی" subtitle="فروش، سود هر خدمت، عملکرد کارکنان و خروجی داده‌محور" actions={<><DownloadButton path={`/reports/export?type=orders&format=excel&from=${from}&to=${to}`} filename="rose-net-orders.xlsx" label="Excel سفارش‌ها" /><DownloadButton path={`/reports/export?type=orders&format=pdf&from=${from}&to=${to}`} filename="rose-net-orders.pdf" label="PDF سفارش‌ها" /><DownloadButton path="/reports/export?type=inventory&format=excel" filename="rose-net-inventory.xlsx" label="Excel انبار" /></>} />
     <div className="report-period glass"><Field label="دوره سریع"><select value={period} onChange={(event) => changePeriod(event.target.value)}><option value="day">امروز</option><option value="month">این ماه</option><option value="year">امسال</option></select></Field><Field label="از تاریخ"><input type="date" value={from} onChange={(event) => { setPeriod('custom'); setFrom(event.target.value); }} /></Field><Field label="تا تاریخ"><input type="date" value={to} onChange={(event) => { setPeriod('custom'); setTo(event.target.value); }} /></Field><button className="button button-primary" onClick={load}>محاسبه گزارش</button></div>
     {error && <ErrorMessage message={error} onRetry={load} />}
     {loading ? <Loading /> : <>

@@ -26,6 +26,29 @@ const app = express();
 const port = Number(process.env.PORT || 4000);
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+
+const configuredCorsOrigins = new Set(
+  (process.env.CORS_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean),
+);
+const nativeOrigins = new Set(['capacitor://localhost', 'http://localhost', 'https://localhost']);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  const configuredOrigin = origin && configuredCorsOrigins.has(origin);
+  const nativeOrigin = origin && nativeOrigins.has(origin);
+  if (origin && (configuredOrigin || nativeOrigin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    if (configuredOrigin) res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.vary('Origin');
+  }
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Idempotency-Key, X-Rose-Auth');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+    res.setHeader('Access-Control-Max-Age', '600');
+    return res.sendStatus(204);
+  }
+  next();
+});
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');

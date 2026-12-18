@@ -59,6 +59,44 @@ test('ROSE NET integrated API workflow', async (t) => {
   response = await request('/auth/login', { method: 'POST', body: { username: 'admin', password: 'RoseNetTest123!' } });
   assert.equal(response.status, 200);
   assert.equal(response.data.user.role, 'admin');
+  assert.equal(response.data.token, undefined);
+
+  const preflight = await fetch(`${base}/api/auth/login`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'capacitor://localhost',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type,authorization,x-rose-auth,idempotency-key',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), 'capacitor://localhost');
+  assert.match(preflight.headers.get('access-control-allow-headers') || '', /authorization/i);
+  const blockedPreflight = await fetch(`${base}/api/auth/login`, {
+    method: 'OPTIONS', headers: { Origin: 'https://untrusted.example', 'Access-Control-Request-Method': 'POST' },
+  });
+  assert.equal(blockedPreflight.headers.get('access-control-allow-origin'), null);
+
+  const cookieBeforeBearer = cookie;
+  response = await request('/auth/login', {
+    method: 'POST', headers: { 'X-Rose-Auth': 'bearer' },
+    body: { username: 'admin', password: 'RoseNetTest123!' },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(typeof response.data.token, 'string');
+  const bearerToken = response.data.token;
+  cookie = cookieBeforeBearer;
+  const bearerMe = await fetch(`${base}/api/auth/me`, {
+    headers: { Authorization: `Bearer ${bearerToken}`, Origin: 'capacitor://localhost' },
+  });
+  assert.equal(bearerMe.status, 200);
+  assert.equal((await bearerMe.json()).user.username, 'admin');
+  const bearerLogout = await fetch(`${base}/api/auth/logout`, {
+    method: 'POST', headers: { Authorization: `Bearer ${bearerToken}`, Origin: 'capacitor://localhost' },
+  });
+  assert.equal(bearerLogout.status, 200);
+  const revokedBearer = await fetch(`${base}/api/auth/me`, { headers: { Authorization: `Bearer ${bearerToken}` } });
+  assert.equal(revokedBearer.status, 401);
 
   const serviceKey = 'service-creation-test-001';
   const serviceBody = { name: 'چاپ آزمایشی', categoryId: 1, price: 25000, cost: 5000 };

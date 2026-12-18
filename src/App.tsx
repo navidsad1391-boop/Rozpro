@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { clearAuthToken } from './connection';
 import { api } from './api';
 import Layout from './Layout';
 import AuthScreen from './AuthScreen';
@@ -18,7 +19,7 @@ import Reports from './pages/Reports';
 import Settings from './pages/Settings';
 import ResourcePage, { type ResourceConfig } from './pages/ResourcePage';
 import type { Preferences, Row, User } from './types';
-import { clearOfflineCaches, setOfflineUser } from './offline';
+import { clearOfflineCaches, clearOutbox, setOfflineUser } from './offline';
 
 const defaultPreferences: Preferences = { theme: 'light', background: 'nature', widgets: [] };
 
@@ -82,10 +83,10 @@ function AppContent() {
   useEffect(() => { const unauthorized = () => setUser(null); window.addEventListener('rose:unauthorized', unauthorized); return () => window.removeEventListener('rose:unauthorized', unauthorized); }, []);
 
   const authenticated = async (nextUser: User) => { setUser(nextUser); setNeedsSetup(false); await loadPreferences(); };
-  const logout = async () => { try { await api('/auth/logout', { method: 'POST' }); } catch {} setUser(null); setPreferences(defaultPreferences); void clearOfflineCaches(); };
+  const logout = async () => { try { await api('/auth/logout', { method: 'POST' }); } catch {} clearAuthToken(); clearOutbox(); setOfflineUser(null); setUser(null); setPreferences(defaultPreferences); void clearOfflineCaches(); };
 
   if (initializing) return <div className="auth-page"><Loading label="در حال اتصال به ROSE NET…" /></div>;
-  if (!user) return <AuthScreen needsSetup={needsSetup} onAuthenticated={authenticated} />;
+  if (!user) return <AuthScreen needsSetup={needsSetup} onAuthenticated={authenticated} onConnectionChanged={bootstrap} />;
 
   return <Layout user={user} preferences={preferences} onPreferences={setPreferences} onLogout={logout}><Routes>
     <Route path="/" element={<Dashboard user={user} preferences={preferences} onPreferences={setPreferences} />} />

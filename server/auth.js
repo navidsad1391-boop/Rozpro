@@ -38,6 +38,11 @@ function parseCookies(header = '') {
   }));
 }
 
+function bearerToken(req) {
+  const authorization = req.headers.authorization || '';
+  return authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+}
+
 function setSessionCookie(res, token, maxAge) {
   const secure = process.env.COOKIE_SECURE === 'true' ? '; Secure' : '';
   res.setHeader('Set-Cookie', `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`);
@@ -60,7 +65,7 @@ async function findUserByToken(token) {
 
 export async function optionalAuth(req, _res, next) {
   try {
-    req.user = await findUserByToken(parseCookies(req.headers.cookie)[COOKIE_NAME]);
+    req.user = await findUserByToken(bearerToken(req) || parseCookies(req.headers.cookie)[COOKIE_NAME]);
     next();
   } catch (error) {
     next(error);
@@ -134,13 +139,14 @@ authRouter.post('/login', asyncHandler(async (req, res) => {
      VALUES ($1, $2, now() + ($3 || ' days')::interval, $4, $5)`,
     [tokenHash(token), user.id, String(SESSION_DAYS), req.ip || null, req.headers['user-agent'] || null],
   );
-  setSessionCookie(res, token, SESSION_DAYS * 24 * 60 * 60);
-  res.json({ user: publicUser(user) });
+  const bearerLogin = req.headers['x-rose-auth'] === 'bearer';
+  if (!bearerLogin) setSessionCookie(res, token, SESSION_DAYS * 24 * 60 * 60);
+  res.json({ user: publicUser(user), ...(bearerLogin ? { token } : {}) });
 }));
 
 authRouter.post('/logout', requireAuth, asyncHandler(async (req, res) => {
   const db = getDb();
-  const token = parseCookies(req.headers.cookie)[COOKIE_NAME];
+  const token = bearerToken(req) || parseCookies(req.headers.cookie)[COOKIE_NAME];
   if (token) await db.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash(token)]);
   setSessionCookie(res, '', 0);
   res.json({ ok: true });

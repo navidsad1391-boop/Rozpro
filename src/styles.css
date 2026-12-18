@@ -1,4 +1,17 @@
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-Bold.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+}
 
 :root {
   font-family: Vazirmatn, Tahoma, Arial, sans-serif;
@@ -322,6 +335,10 @@ td .row-actions { justify-content: flex-end; }
 .auth-features svg { color: #f0a6c0; }
 .auth-visual > small { color: #d8b4fe; font-size: 10px; }
 .auth-form-card { align-self: center; justify-self: center; width: min(430px, calc(100% - 40px)); margin: 35px; padding: 30px; border-radius: 24px; }
+.connection-card { margin-bottom: 22px; padding: 16px; }
+.connection-card .card-title { margin-bottom: 8px; }
+.connection-card .form-grid { gap: 10px; }
+.connection-card .button { margin-top: 0; }
 .auth-form-heading { margin-bottom: 23px; text-align: center; }
 .auth-lock { width: 50px; height: 50px; margin: 0 auto 14px; display: grid; place-items: center; border-radius: 16px; color: var(--primary); background: rgba(109,40,217,.10); }
 .auth-form-heading h2 { margin-bottom: 8px; font-size: 21px; }

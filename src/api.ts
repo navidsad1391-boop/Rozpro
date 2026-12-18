@@ -1,4 +1,14 @@
 import { enqueueOffline, getOfflineUserId } from './offline';
+import {
+  applyAuthHeaders,
+  clearAuthToken,
+  getApiBaseUrl,
+  getApiUrl,
+  getRequestCredentials,
+  isNativeApp,
+  setAuthToken,
+  shouldUseBearer,
+} from './connection';
 
 export class ApiError extends Error {
   status: number;
@@ -20,11 +30,15 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
     headers.set('Content-Type', 'application/json');
   }
   if (isMutation && !headers.has('Idempotency-Key')) headers.set('Idempotency-Key', requestKey());
+  if (isNativeApp() && !getApiBaseUrl()) {
+    throw new ApiError(0, 'برای اتصال در Android ابتدا آدرس سرور HTTPS را در صفحهٔ ورود وارد کنید.');
+  }
+  applyAuthHeaders(headers);
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
-      credentials: 'same-origin',
+    response = await fetch(getApiUrl(path), {
       ...options,
+      credentials: getRequestCredentials(),
       method,
       headers,
     });
@@ -33,20 +47,29 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
       && !path.startsWith('/auth/') && !path.startsWith('/backup/');
     const userId = getOfflineUserId();
     const key = headers.get('Idempotency-Key');
+    const queuedHeaders = Object.fromEntries(
+      [...headers.entries()].filter(([name]) => !['authorization', 'x-rose-auth'].includes(name.toLowerCase())),
+    );
     if (canQueue && userId && key && enqueueOffline({
-      key, userId, path, method, body: options.body as string,
-      headers: Object.fromEntries(headers.entries()),
+      key, userId, path, method, body: options.body as string, headers: queuedHeaders,
     })) {
       throw new ApiError(0, 'ارتباط قطع است؛ عملیات در صف آفلاین ذخیره شد و پس از اتصال همگام می‌شود.');
     }
-    throw new ApiError(0, 'ارتباط با سرور برقرار نشد. اتصال شبکه را بررسی کنید.');
+    throw new ApiError(0, 'ارتباط با سرور برقرار نشد. اتصال شبکه و آدرس سرور را بررسی کنید.');
   }
   const contentType = response.headers.get('content-type') || '';
   const payload = contentType.includes('application/json') ? await response.json() : await response.text();
   if (!response.ok) {
-    if (response.status === 401 && path !== '/auth/login') window.dispatchEvent(new Event('rose:unauthorized'));
+    if (response.status === 401 && path !== '/auth/login') {
+      clearAuthToken();
+      window.dispatchEvent(new Event('rose:unauthorized'));
+    }
     throw new ApiError(response.status, typeof payload === 'object' && payload?.error ? payload.error : 'خطا در ارتباط با سرور.');
   }
+  if (path === '/auth/login' && shouldUseBearer() && typeof payload === 'object' && payload && typeof payload.token === 'string') {
+    setAuthToken(payload.token);
+  }
+  if (path === '/auth/logout') clearAuthToken();
   return payload as T;
 }
 

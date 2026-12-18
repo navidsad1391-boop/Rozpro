@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, formatMoney, formatDate, jsonBody, statusLabel, toInputDateTime } from '../api';
 import { EmptyState, ErrorMessage, Field, Icon, Loading, Modal, PageHeader, StatusBadge, useToast } from '../components';
+import DownloadButton from '../DownloadButton';
 import type { Row, User } from '../types';
 
 export default function Finance({ user }: { user: User }) {
@@ -72,7 +73,7 @@ export default function Finance({ user }: { user: User }) {
 
   return <section className="page">
     <PageHeader title="صندوق و حسابداری" subtitle="دریافت، پرداخت، موجودی و سود و زیان بر اساس رکوردهای واقعی" actions={canManage && <><button className="button button-secondary" onClick={() => setBoxOpen(true)}><Icon name="plus" size={17} />صندوق جدید</button><button className="button button-primary" onClick={openTransaction}><Icon name="plus" size={17} />ثبت تراکنش</button></>} />
-    <div className="report-period glass"><label>دوره گزارش</label><select value={period} onChange={(event) => setPeriod(event.target.value)}><option value="day">امروز</option><option value="month">این ماه</option><option value="year">امسال</option></select><a className="button button-secondary" href="/api/reports/export?type=transactions&format=excel" download><Icon name="download" size={16} />Excel تراکنش‌ها</a><a className="button button-secondary" href="/api/reports/export?type=transactions&format=pdf" download><Icon name="download" size={16} />PDF تراکنش‌ها</a></div>
+    <div className="report-period glass"><label>دوره گزارش</label><select value={period} onChange={(event) => setPeriod(event.target.value)}><option value="day">امروز</option><option value="month">این ماه</option><option value="year">امسال</option></select><DownloadButton path="/reports/export?type=transactions&format=excel" filename="rose-net-transactions.xlsx" label="Excel تراکنش‌ها" /><DownloadButton path="/reports/export?type=transactions&format=pdf" filename="rose-net-transactions.pdf" label="PDF تراکنش‌ها" /></div>
     {error && <ErrorMessage message={error} onRetry={load} />}
     {loading ? <Loading /> : <>
       <div className="metrics-grid finance-metrics">{report && <><Metric label="فروش دوره" value={formatMoney(report.sales)} /><Metric label="دریافت صندوق" value={formatMoney(report.income)} /><Metric label="هزینه‌ها" value={formatMoney(report.expenses)} /><Metric label="سود و زیان" value={formatMoney(report.profit)} tone={Number(report.profit) < 0 ? 'negative' : 'positive'} /></>}</div>

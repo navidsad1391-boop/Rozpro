@@ -1,3 +1,14 @@
+import {
+  applyAuthHeaders,
+  clearAuthToken,
+  getApiBaseUrl,
+  getApiUrl,
+  getAuthToken,
+  getRequestCredentials,
+  isNativeApp,
+  shouldUseBearer,
+} from './connection';
+
 export type OutboxItem = {
   id: string;
   key: string;
@@ -16,22 +27,35 @@ const USER_KEY = 'rose-net-user-id';
 let syncPromise: Promise<{ synced: number; conflicts: number }> | null = null;
 
 function notify() { window.dispatchEvent(new Event('rose:outbox-changed')); }
+function sanitizeHeaders(headers: Record<string, string>) {
+  return Object.fromEntries(Object.entries(headers || {}).filter(([name]) => !['authorization', 'x-rose-auth'].includes(name.toLowerCase())));
+}
 function makeId() { return globalThis.crypto?.randomUUID?.() || `offline-${Date.now()}-${Math.random().toString(36).slice(2)}`; }
 
 export function setOfflineUser(userId: number | null) {
-  if (userId === null) localStorage.removeItem(USER_KEY);
-  else localStorage.setItem(USER_KEY, String(userId));
+  try {
+    if (userId === null) localStorage.removeItem(USER_KEY);
+    else localStorage.setItem(USER_KEY, String(userId));
+  } catch { /* Storage may be unavailable in private mode. */ }
 }
 
 export function getOfflineUserId() {
-  const value = Number(localStorage.getItem(USER_KEY));
-  return Number.isInteger(value) && value > 0 ? value : null;
+  try {
+    const value = Number(localStorage.getItem(USER_KEY));
+    return Number.isInteger(value) && value > 0 ? value : null;
+  } catch { return null; }
 }
 
 export function getOutbox(): OutboxItem[] {
   try {
     const value = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
-    return Array.isArray(value) ? value as OutboxItem[] : [];
+    if (!Array.isArray(value)) return [];
+    const items = value as OutboxItem[];
+    const sanitized = items.map((item) => ({ ...item, headers: sanitizeHeaders(item.headers) }));
+    if (JSON.stringify(items) !== JSON.stringify(sanitized)) {
+      try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(sanitized)); } catch { /* Ignore unavailable storage. */ }
+    }
+    return sanitized;
   } catch { return []; }
 }
 
@@ -44,7 +68,7 @@ export function enqueueOffline(item: Omit<OutboxItem, 'id' | 'createdAt' | 'stat
   try {
     const items = getOutbox();
     if (items.some((current) => current.userId === item.userId && current.key === item.key)) return true;
-    items.push({ ...item, id: makeId(), createdAt: new Date().toISOString(), status: 'pending' });
+    items.push({ ...item, headers: sanitizeHeaders(item.headers), id: makeId(), createdAt: new Date().toISOString(), status: 'pending' });
     saveOutbox(items);
     return true;
   } catch { return false; }
@@ -52,6 +76,11 @@ export function enqueueOffline(item: Omit<OutboxItem, 'id' | 'createdAt' | 'stat
 
 export function discardOutbox(id: string) {
   saveOutbox(getOutbox().filter((item) => item.id !== id));
+}
+
+export function clearOutbox() {
+  try { localStorage.removeItem(OUTBOX_KEY); } catch { /* Ignore unavailable storage. */ }
+  notify();
 }
 
 function updateOutbox(id: string, patch: Partial<OutboxItem>) {
@@ -63,23 +92,32 @@ async function performSync() {
   let synced = 0;
   let conflicts = 0;
   if (!userId) return { synced, conflicts };
+  if (isNativeApp() && !getApiBaseUrl()) return { synced, conflicts };
+  if (shouldUseBearer() && !getAuthToken()) return { synced, conflicts };
   for (const item of getOutbox()) {
     if (item.userId !== userId) continue;
     try {
-      const response = await fetch(`/api${item.path}`, {
+      const headers = new Headers(item.headers);
+      applyAuthHeaders(headers);
+      const response = await fetch(getApiUrl(item.path), {
         method: item.method,
-        headers: item.headers,
+        headers,
         body: item.body,
-        credentials: 'same-origin',
+        credentials: getRequestCredentials(),
       });
-      if (response.ok) {
+      const text = await response.text();
+      const isJson = (response.headers.get('content-type') || '').includes('application/json');
+      if (response.ok && isJson) {
         saveOutbox(getOutbox().filter((current) => current.id !== item.id));
         synced += 1;
         continue;
       }
-      const text = await response.text();
-      let message = `پاسخ سرور: ${response.status}`;
+      let message = response.ok ? 'پاسخ سرور JSON معتبر نبود؛ عملیات باقی ماند.' : `پاسخ سرور: ${response.status}`;
       try { message = JSON.parse(text).error || message; } catch {}
+      if (response.status === 401) {
+        clearAuthToken();
+        window.dispatchEvent(new Event('rose:unauthorized'));
+      }
       const status = response.status === 409 ? 'conflict' : 'error';
       updateOutbox(item.id, { status, error: message.slice(0, 500) });
       conflicts += 1;
@@ -103,7 +141,9 @@ export async function clearOfflineCaches() {
 }
 
 export function registerOffline() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  getOutbox();
+  if (!isNativeApp() && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   window.addEventListener('online', () => { void syncOutbox(); });
+  window.addEventListener('rose:connection-changed', () => { clearOutbox(); setOfflineUser(null); });
   void syncOutbox();
 }

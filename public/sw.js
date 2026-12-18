@@ -1,6 +1,6 @@
 const SHELL_CACHE = 'rose-net-shell-v1';
 const API_CACHE = 'rose-net-api-v2';
-const shellAssets = ['/', '/manifest.webmanifest', '/icon.svg', '/background-nature.svg', '/background-rose.svg'];
+const shellAssets = ['/', '/manifest.webmanifest', '/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/background-nature.svg', '/background-rose.svg'];
 const cacheableApi = /^\/api\/(services|inventory\/items|categories)(?:[/?]|$)/;
 
 self.addEventListener('install', (event) => {
