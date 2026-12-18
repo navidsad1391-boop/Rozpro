@@ -34,13 +34,13 @@ npm run android:sync
 npm run android:build
 ```
 
-خروجی debug محلی در `android/app/build/outputs/apk/debug/` ساخته می‌شود؛ این فرمان در sandbox فعلی به دلیل نبود JDK/Android SDK اجرا نشده است. workflow در `.github/workflows/android.yml` اجرا شد ([run `50262429668`](https://github.com/navidsad1391-boop/Rozpro/actions/runs/50262429668)) و APK debug را به GitHub Release منتشر کرد:
+خروجی debug محلی در `android/app/build/outputs/apk/debug/` ساخته می‌شود؛ این فرمان در sandbox فعلی به دلیل نبود JDK/Android SDK اجرا نشده است. workflow در `.github/workflows/android.yml` اجرا شد ([run `50266084084`](https://github.com/navidsad1391-boop/Rozpro/actions/runs/50266084084)) و APK debug را به GitHub Release منتشر کرد:
 
 - [دانلود APK debug](https://github.com/navidsad1391-boop/Rozpro/releases/download/v0.1.0-debug/rose-net-debug.apk)
 - [صفحهٔ release](https://github.com/navidsad1391-boop/Rozpro/releases/tag/v0.1.0-debug)
-- SHA-256: `327cd80a5158a8b983737762a835e40f442908a5df656e3bf63e0c851e49d0f8`
+- اندازهٔ asset انتشار‌یافته: `4518362` بایت
 
-این فایل debug و production-signed نیست؛ نصب و اجرای آن روی دستگاه واقعی هنوز آزمون نشده است.
+این فایل debug و production-signed نیست؛ نصب و اجرای آن روی دستگاه واقعی هنوز آزمون نشده است. دانلود مستقیم asset نیز در sandbox به دلیل محدودیت دسترسی به host دانلود GitHub تأیید نشد.
 
 در برنامهٔ Android، آدرس پایهٔ سرور HTTPS را در صفحهٔ ورود وارد و اتصال را آزمایش کنید. برای web معمولی می‌توان `VITE_API_BASE_URL` را هنگام build تنظیم کرد؛ بدون آن، API نسبت به همان origin و با کوکی HttpOnly کار می‌کند. GitHub Pages static حتماً به آدرس API جداگانه نیاز دارد. برای فراخوانی cross-origin web، `CORS_ORIGINS` را با origin دقیق تنظیم کنید. origins native برای درخواست Bearer بدون کوکی مجاز هستند.
 
