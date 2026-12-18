@@ -1,6 +1,6 @@
 # ROSE NET
 
-ROSE NET یک سامانهٔ یکپارچهٔ مدیریت کافی‌نت است؛ رابط فارسی و RTL با React و TypeScript، API با Node.js و Express و دادهٔ رابطه‌ای PostgreSQL/PGlite. دادهٔ عملیاتی اصلی روی سرور ذخیره می‌شود. LocalStorage فقط برای آدرس سرور و صف موقت عملیات آفلاین استفاده می‌شود؛ payload عملیات ممکن است شامل اطلاعات کسب‌وکار باشد و با خروج صریح پاک می‌شود. توکن جلسه در Android در LocalStorage ذخیره نمی‌شود.
+ROSE NET یک سامانهٔ یکپارچهٔ مدیریت کافی‌نت است؛ رابط فارسی و RTL با React و TypeScript، API با Node.js و Express و دادهٔ رابطه‌ای PostgreSQL/PGlite. دادهٔ عملیاتی اصلی روی سرور ذخیره می‌شود. LocalStorage فقط برای آدرس سرور و صف موقت عملیات آفلاین استفاده می‌شود؛ payload عملیات ممکن است شامل اطلاعات کسب‌وکار باشد و با خروج صریح پاک می‌شود. توکن جلسه در Android و GitHub Pages در LocalStorage ذخیره نمی‌شود.
 
 ## شروع سریع
 
@@ -14,7 +14,7 @@ npm run build
 npm start
 ```
 
-سرور روی `0.0.0.0:4000` اجرا می‌شود. پس از باز شدن رابط، حساب مدیر ارشد را از صفحهٔ ساخت حساب اولیه بسازید؛ رمز پیش‌فرض وجود ندارد.
+سرور روی `0.0.0.0:4000` اجرا می‌شود. پس از باز شدن رابط، حساب مدیر ارشد را از صفحهٔ ساخت حساب اولیه بسازید؛ رمز پیش‌فرض وجود ندارد. طبق تنظیم درخواستی، رمزهای جدید باید دقیقاً ۸ رقم عددی انگلیسی باشند. این سیاست نسبت به رمز قوی طولانی‌تر امنیت کمتری دارد و برای production توصیه نمی‌شود.
 
 برای توسعه با hot-reload:
 
@@ -42,9 +42,17 @@ npm run android:build
 
 این فایل debug و production-signed نیست؛ نصب و اجرای آن روی دستگاه واقعی هنوز آزمون نشده است.
 
-در برنامهٔ Android، آدرس پایهٔ سرور HTTPS را در صفحهٔ ورود وارد و اتصال را آزمایش کنید. برای web می‌توان `VITE_API_BASE_URL` را هنگام build تنظیم کرد؛ بدون آن، API نسبت به همان origin و با کوکی HttpOnly کار می‌کند. برای فراخوانی cross-origin web، `CORS_ORIGINS` را با origin دقیق تنظیم کنید. origins native برای درخواست Bearer بدون کوکی مجاز هستند.
+در برنامهٔ Android، آدرس پایهٔ سرور HTTPS را در صفحهٔ ورود وارد و اتصال را آزمایش کنید. برای web معمولی می‌توان `VITE_API_BASE_URL` را هنگام build تنظیم کرد؛ بدون آن، API نسبت به همان origin و با کوکی HttpOnly کار می‌کند. GitHub Pages static حتماً به آدرس API جداگانه نیاز دارد. برای فراخوانی cross-origin web، `CORS_ORIGINS` را با origin دقیق تنظیم کنید. origins native برای درخواست Bearer بدون کوکی مجاز هستند.
 
-توکن Android فقط در حافظه نگه داشته می‌شود و با restart برنامه نیاز به ورود دوباره دارد. Service Worker در native فعال نمی‌شود؛ بنابراین ادعای آفلاین چنددستگاهی برای APK نکرده‌ایم. خروجی PDF/XLSX و backup در web دانلود می‌شود و در Android در cache موقت نوشته و از طریق share sheet در اختیار کاربر قرار می‌گیرد؛ این مسیر native هنوز روی دستگاه واقعی آزمون نشده است.
+توکن در Android و GitHub Pages فقط در حافظه نگه داشته می‌شود و با restart برنامه یا refresh نیاز به ورود دوباره دارد. Service Worker در native فعال نمی‌شود؛ بنابراین ادعای آفلاین چنددستگاهی برای APK نکرده‌ایم. خروجی PDF/XLSX و backup در web دانلود می‌شود و در Android در cache موقت نوشته و از طریق share sheet در اختیار کاربر قرار می‌گیرد؛ این مسیر native هنوز روی دستگاه واقعی آزمون نشده است.
+
+## GitHub Pages static
+
+workflow `.github/workflows/pages.yml` رابط static را build و با `actions/deploy-pages` منتشر می‌کند. آدرس مورد انتظار project site پس از فعال‌سازی: `https://navidsad1391-boop.github.io/Rozpro/`.
+
+برای فعال‌سازی دستی: **Repository → Settings → Pages → Build and deployment → Source → GitHub Actions** را انتخاب کنید و سپس workflow را اجرا یا PR حاوی آن را merge کنید. اگر GitHub API دسترسی `pages: write` نداشت، این مرحله باید در تنظیمات repository انجام شود.
+
+**محدودیت:** GitHub Pages static API Node.js و پایگاه‌داده را اجرا نمی‌کند. پس از انتشار، برای ورود باید آدرس HTTPS یک API جداگانه را در صفحهٔ اتصال وارد کنید و `CORS_ORIGINS` سرور را با origin دقیق GitHub Pages تنظیم کنید. بدون آن API، فقط پوستهٔ static در دسترس است.
 
 ## پایگاه‌داده و فایل‌ها
 
@@ -143,4 +151,4 @@ npm audit --omit=dev
 
 ## امنیت
 
-کلید محرمانه و رمز پایگاه‌داده در Frontend قرار نمی‌گیرد. نقش‌ها هم در API و هم در رابط اعمال می‌شوند. اسناد حساس فقط برای مدیر/مدیر ارشد قابل دسترس‌اند. برای تولید، HTTPS، `COOKIE_SECURE=true`، `CORS_ORIGINS` دقیق، پشتیبان رمزگذاری‌شده و محدود کردن دسترسی به پوشهٔ `storage` را فعال کنید. توکن Bearer در Android در localStorage یا صف آفلاین نوشته نمی‌شود.
+کلید محرمانه و رمز پایگاه‌داده در Frontend قرار نمی‌گیرد. نقش‌ها هم در API و هم در رابط اعمال می‌شوند. اسناد حساس فقط برای مدیر/مدیر ارشد قابل دسترس‌اند. برای تولید، HTTPS، `COOKIE_SECURE=true`، `CORS_ORIGINS` دقیق، پشتیبان رمزگذاری‌شده و محدود کردن دسترسی به پوشهٔ `storage` را فعال کنید. توکن Bearer در Android و GitHub Pages در localStorage یا صف آفلاین نوشته نمی‌شود.

@@ -54,9 +54,17 @@ test('ROSE NET integrated API workflow', async (t) => {
   });
   await waitForServer();
 
-  let response = await request('/auth/setup', { method: 'POST', body: { username: 'admin', displayName: 'مدیر آزمون', password: 'RoseNetTest123!' } });
+  let response = await request('/auth/setup', { method: 'POST', body: { username: 'admin', displayName: 'مدیر آزمون', password: '123' } });
+  assert.equal(response.status, 400);
+  response = await request('/auth/setup', { method: 'POST', body: { username: 'admin', displayName: 'مدیر آزمون', password: 'abcdefgh' } });
+  assert.equal(response.status, 400);
+  response = await request('/auth/setup', { method: 'POST', body: { username: 'admin', displayName: 'مدیر آزمون', password: '123456789' } });
+  assert.equal(response.status, 400);
+  response = await request('/auth/setup', { method: 'POST', body: { username: 'admin', displayName: 'مدیر آزمون', password: '۱۲۳۴۵۶۷۸' } });
+  assert.equal(response.status, 400);
+  response = await request('/auth/setup', { method: 'POST', body: { username: 'admin', displayName: 'مدیر آزمون', password: '12345678' } });
   assert.equal(response.status, 201);
-  response = await request('/auth/login', { method: 'POST', body: { username: 'admin', password: 'RoseNetTest123!' } });
+  response = await request('/auth/login', { method: 'POST', body: { username: 'admin', password: '12345678' } });
   assert.equal(response.status, 200);
   assert.equal(response.data.user.role, 'admin');
   assert.equal(response.data.token, undefined);
@@ -80,7 +88,7 @@ test('ROSE NET integrated API workflow', async (t) => {
   const cookieBeforeBearer = cookie;
   response = await request('/auth/login', {
     method: 'POST', headers: { 'X-Rose-Auth': 'bearer' },
-    body: { username: 'admin', password: 'RoseNetTest123!' },
+    body: { username: 'admin', password: '12345678' },
   });
   assert.equal(response.status, 200);
   assert.equal(typeof response.data.token, 'string');
@@ -239,9 +247,9 @@ test('ROSE NET integrated API workflow', async (t) => {
   assert.equal(response.data.transactions.some((item) => item.category === 'order_refund' && Number(item.amount) === 5000 && item.method === 'card'), true);
 
   const adminCookie = cookie;
-  response = await request('/auth/users', { method: 'POST', body: { username: 'staff_test', displayName: 'کارمند آزمون', password: 'StaffTest123!', role: 'staff' } });
+  response = await request('/auth/users', { method: 'POST', body: { username: 'staff_test', displayName: 'کارمند آزمون', password: '87654321', role: 'staff' } });
   assert.equal(response.status, 201);
-  response = await request('/auth/login', { method: 'POST', body: { username: 'staff_test', password: 'StaffTest123!' } });
+  response = await request('/auth/login', { method: 'POST', body: { username: 'staff_test', password: '87654321' } });
   assert.equal(response.status, 200);
   response = await request('/services', { method: 'POST', body: { name: 'خدمت غیرمجاز', price: 1000 } });
   assert.equal(response.status, 403);

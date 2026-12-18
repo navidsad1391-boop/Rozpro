@@ -5,7 +5,7 @@ import {
   getApiBaseUrl,
   getApiUrl,
   getRequestCredentials,
-  isNativeApp,
+  requiresApiBaseUrl,
   setAuthToken,
   shouldUseBearer,
 } from './connection';
@@ -30,8 +30,8 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
     headers.set('Content-Type', 'application/json');
   }
   if (isMutation && !headers.has('Idempotency-Key')) headers.set('Idempotency-Key', requestKey());
-  if (isNativeApp() && !getApiBaseUrl()) {
-    throw new ApiError(0, 'برای اتصال در Android ابتدا آدرس سرور HTTPS را در صفحهٔ ورود وارد کنید.');
+  if (requiresApiBaseUrl() && !getApiBaseUrl()) {
+    throw new ApiError(0, 'برای اتصال ابتدا آدرس سرور HTTPS را در صفحهٔ ورود وارد و آزمایش کنید.');
   }
   applyAuthHeaders(headers);
   let response: Response;

@@ -5,7 +5,9 @@ import {
   getApiUrl,
   getAuthToken,
   getRequestCredentials,
+  isGitHubPages,
   isNativeApp,
+  requiresApiBaseUrl,
   shouldUseBearer,
 } from './connection';
 
@@ -92,7 +94,7 @@ async function performSync() {
   let synced = 0;
   let conflicts = 0;
   if (!userId) return { synced, conflicts };
-  if (isNativeApp() && !getApiBaseUrl()) return { synced, conflicts };
+  if (requiresApiBaseUrl() && !getApiBaseUrl()) return { synced, conflicts };
   if (shouldUseBearer() && !getAuthToken()) return { synced, conflicts };
   for (const item of getOutbox()) {
     if (item.userId !== userId) continue;
@@ -142,7 +144,7 @@ export async function clearOfflineCaches() {
 
 export function registerOffline() {
   getOutbox();
-  if (!isNativeApp() && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if (!isNativeApp() && !isGitHubPages() && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   window.addEventListener('online', () => { void syncOutbox(); });
   window.addEventListener('rose:connection-changed', () => { clearOutbox(); setOfflineUser(null); });
   void syncOutbox();

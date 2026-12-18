@@ -86,8 +86,8 @@ export function requireRoles(...roles) {
 }
 
 function validatePassword(password) {
-  if (typeof password !== 'string' || password.length < 10 || password.length > 200) {
-    throw new HttpError(400, 'رمز عبور باید بین ۱۰ تا ۲۰۰ کاراکتر باشد.');
+  if (typeof password !== 'string' || !/^[0-9]{8}$/.test(password)) {
+    throw new HttpError(400, 'رمز عبور باید دقیقاً ۸ رقم انگلیسی (۰ تا ۹) باشد.');
   }
   return password;
 }

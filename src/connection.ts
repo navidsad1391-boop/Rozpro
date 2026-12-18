@@ -7,6 +7,14 @@ export function isNativeApp() {
   return Capacitor.isNativePlatform();
 }
 
+export function isGitHubPages() {
+  return typeof window !== 'undefined' && /(^|\.)github\.io$/.test(window.location.hostname);
+}
+
+export function requiresApiBaseUrl() {
+  return isNativeApp() || isGitHubPages();
+}
+
 function readStorage(key: string) {
   try { return localStorage.getItem(key) || ''; } catch { return ''; }
 }
@@ -35,11 +43,11 @@ export function setApiBaseUrl(value: string) {
   let url: URL;
   try { url = new URL(normalized); } catch { throw new Error('آدرس سرور معتبر نیست.'); }
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLocal && !isNativeApp())) {
-    throw new Error('برای اتصال از راه دور از آدرس HTTPS استفاده کنید.');
-  }
-  if (isNativeApp() && url.protocol !== 'https:') {
-    throw new Error('در Android فقط آدرس سرور HTTPS قابل قبول است.');
+  const requiresSecureConnection = requiresApiBaseUrl();
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLocal && !requiresSecureConnection)) {
+    throw new Error(requiresSecureConnection
+      ? 'برای Android و GitHub Pages فقط آدرس سرور HTTPS قابل قبول است.'
+      : 'برای اتصال از راه دور از آدرس HTTPS استفاده کنید.');
   }
   if (url.username || url.password || url.search || url.hash || (url.pathname && url.pathname !== '/')) {
     throw new Error('فقط آدرس پایهٔ سرور را وارد کنید؛ مثال: https://example.com');
@@ -64,7 +72,7 @@ export function getApiUrl(path: string) {
 }
 
 export function shouldUseBearer() {
-  return isNativeApp() || Boolean(getApiBaseUrl());
+  return requiresApiBaseUrl() || Boolean(getApiBaseUrl());
 }
 
 export function getRequestCredentials(): RequestCredentials {
