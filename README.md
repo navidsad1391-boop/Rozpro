@@ -34,7 +34,13 @@ npm run android:sync
 npm run android:build
 ```
 
-خروجی debug در `android/app/build/outputs/apk/debug/` ساخته می‌شود. این فرمان در sandbox فعلی به دلیل نبود JDK/Android SDK اجرا نشده است. workflow مربوطه در `.github/workflows/android.yml` برای build debug در GitHub Actions تعریف شده است؛ تا زمانی که run موفق و artifact وجود نداشته باشد، لینک APK ساخته‌شده ادعا نمی‌شود.
+خروجی debug محلی در `android/app/build/outputs/apk/debug/` ساخته می‌شود؛ این فرمان در sandbox فعلی به دلیل نبود JDK/Android SDK اجرا نشده است. workflow در `.github/workflows/android.yml` اجرا شد ([run `50262429668`](https://github.com/navidsad1391-boop/Rozpro/actions/runs/50262429668)) و APK debug را به GitHub Release منتشر کرد:
+
+- [دانلود APK debug](https://github.com/navidsad1391-boop/Rozpro/releases/download/v0.1.0-debug/rose-net-debug.apk)
+- [صفحهٔ release](https://github.com/navidsad1391-boop/Rozpro/releases/tag/v0.1.0-debug)
+- SHA-256: `327cd80a5158a8b983737762a835e40f442908a5df656e3bf63e0c851e49d0f8`
+
+این فایل debug و production-signed نیست؛ نصب و اجرای آن روی دستگاه واقعی هنوز آزمون نشده است.
 
 در برنامهٔ Android، آدرس پایهٔ سرور HTTPS را در صفحهٔ ورود وارد و اتصال را آزمایش کنید. برای web می‌توان `VITE_API_BASE_URL` را هنگام build تنظیم کرد؛ بدون آن، API نسبت به همان origin و با کوکی HttpOnly کار می‌کند. برای فراخوانی cross-origin web، `CORS_ORIGINS` را با origin دقیق تنظیم کنید. origins native برای درخواست Bearer بدون کوکی مجاز هستند.
 
@@ -131,7 +137,7 @@ npm audit --omit=dev
 - چندشعبه، وفاداری و امتیاز، پورسانت، قراردادها، پیش‌بینی پیشرفته و پیشنهاد انبار مبتنی بر مدل.
 - حل خودکار همهٔ تعارض‌های آفلاین؛ فعلی تعارض را نگه می‌دارد و برای بازبینی به کاربر نشان می‌دهد.
 - آزمون نهایی بصری موبایل/کامپیوتر در همهٔ مرورگرها، نصب و آزمون APK روی دستگاه واقعی و تست اتصال به PostgreSQL تولیدی.
-- اجرای workflow Android و دریافت artifact تا زمانی که GitHub Actions آن را اجرا نکند، تضمین نشده است.
+- APK debug ساخته و منتشر شده است، اما نصب، اتصال به سرور واقعی و همهٔ مسیرهای native روی دستگاه واقعی هنوز باید آزمون شوند.
 
 هیچ دکمهٔ نمایشی برای این سرویس‌های بیرونی در رابط قرار داده نشده است.
 
