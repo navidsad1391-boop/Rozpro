@@ -7,6 +7,7 @@ import {
   getApiUrl,
   getRequestCredentials,
   isNativeApp,
+  requiresApiBaseUrl,
 } from './connection';
 
 function safeFilename(value: string) {
@@ -28,7 +29,7 @@ function blobToBase64(blob: Blob) {
 }
 
 export async function downloadApiFile(path: string, filename: string): Promise<'download' | 'share'> {
-  if (isNativeApp() && !getApiBaseUrl()) {
+  if (requiresApiBaseUrl() && !getApiBaseUrl()) {
     throw new Error('ابتدا آدرس سرور HTTPS را در صفحهٔ ورود وارد کنید.');
   }
   const headers = new Headers();

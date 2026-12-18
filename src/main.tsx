@@ -2,12 +2,12 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, HashRouter } from 'react-router-dom';
 import App from './App';
-import { isNativeApp } from './connection';
+import { isGitHubPages, isNativeApp } from './connection';
 import './styles.css';
 import { registerOffline } from './offline';
 
 registerOffline();
-const Router = isNativeApp() ? HashRouter : BrowserRouter;
+const Router = isNativeApp() || isGitHubPages() ? HashRouter : BrowserRouter;
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
