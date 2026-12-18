@@ -5,6 +5,18 @@ on:
   push:
     branches:
       - arena/e7974213-rozpro
+    paths:
+      - .github/workflows/android.yml
+      - package.json
+      - package-lock.json
+      - capacitor.config.ts
+      - vite.config.ts
+      - tsconfig.json
+      - index.html
+      - src/**
+      - public/**
+      - server/**
+      - android/**
 
 permissions:
   contents: write
