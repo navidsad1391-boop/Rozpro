@@ -7,7 +7,7 @@ on:
       - arena/e7974213-rozpro
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android:
@@ -45,9 +45,25 @@ jobs:
       - name: Build debug APK
         run: cd android && ./gradlew --no-daemon assembleDebug
 
-      - name: Upload debug APK
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: rose-net-android-debug
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish debug APK to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK="$(find android/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          test -n "$APK"
+          cp "$APK" rose-net-debug.apk
+          RELEASE="v0.1.0-debug"
+          if ! gh release view "$RELEASE" >/dev/null 2>&1; then
+            gh release create "$RELEASE" --target "$GITHUB_SHA" \
+              --title "ROSE NET Android Debug 0.1.0" \
+              --notes "Debug APK built by GitHub Actions. Configure the HTTPS API server in the app. Not a production-signed release."
+          fi
+          gh release upload "$RELEASE" rose-net-debug.apk --clobber
