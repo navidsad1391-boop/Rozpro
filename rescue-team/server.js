@@ -9,6 +9,7 @@ const app=express();const server=createServer(app);const wss=new WebSocketServer
 const rooms=new Map();const roles=new Set(['commander','chase','marshall','skye','rubble','rocky','zuma','everest','tracker']);
 const icons=new Set(['house','fire','person','tree','water','rock','animal','vehicle']);
 const commands=new Set(['gather','go','help','done']);
+const roleTools={chase:['بلندگو','آژیر','قلاب','تور','توپ'],marshall:['نردبان','آب‌پاش','کپسول','کمک‌های اولیه'],skye:['پرواز','قلاب نجات','دوربین'],rubble:['بولدوزر','ابزار','حفاری'],rocky:['تعمیر','بازیافت','چراغ'],zuma:['قایق','حلقه نجات','غواصی'],everest:['برف‌روب','قلاب','سورتمه'],tracker:['شنوایی','مسیریاب','چراغ']};
 const maxPeers=12;
 const clean=(value,n=80)=>String(value??'').trim().slice(0,n);
 function send(ws,msg){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(msg));}
@@ -29,7 +30,7 @@ ws.on('message',raw=>{if(Date.now()-epoch>10000){epoch=Date.now();count=0}if(++c
  if(m.type==='alarm'){if(ws.role!=='commander')return reject(ws,'فقط فرمانده آژیر را فعال می‌کند.');if(!room.mission)return reject(ws,'اول یک مأموریت بساز.');room.alert=true;update(room);broadcast(room,{type:'alarm',mission:room.mission});return}
  if(m.type==='arrive'){if(!ws.role||ws.role==='commander'||!room.mission||!room.alert)return reject(ws,'ابتدا یک نقش انتخاب کن و منتظر فراخوان بمان.');ws.arrived=true;update(room);broadcast(room,{type:'notice',message:`${ws.name} به محل رسید.`});return}
  if(m.type==='command'){if(ws.role!=='commander'||!commands.has(m.command))return;broadcast(room,{type:'command',command:m.command,from:ws.name});return}
- if(m.type==='tool'){if(!ws.role||ws.role==='commander')return;broadcast(room,{type:'tool',role:ws.role,tool:clean(m.tool,30),from:ws.name},ws);return}
+ if(m.type==='tool'){if(!room.alert||!room.mission||!ws.arrived)return reject(ws,'ابتدا به محل مأموریت برس.');if(!roleTools[ws.role]?.includes(m.tool))return reject(ws,'این ابزار متعلق به نقش شما نیست.');broadcast(room,{type:'tool',role:ws.role,tool:m.tool,from:ws.name},ws);return}
  if(m.type==='signal'){const peer=room.players.get(clean(m.to,80));if(peer&&peer!==ws&&m.data&&typeof m.data==='object')send(peer,{type:'signal',from:ws.id,data:m.data});return}
  if(m.type==='leave')leave(ws);
 });ws.on('close',()=>leave(ws));ws.on('error',()=>{});
