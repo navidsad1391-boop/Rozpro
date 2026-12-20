@@ -32,6 +32,13 @@ jobs:
       - run: npm test
       - run: npm run android:sync
       - run: cd android && ./gradlew --no-daemon assembleDebug
+      - name: Verify APK integrity and signature
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | head -n 3
+          sha256sum "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: paw-base-debug-apk
