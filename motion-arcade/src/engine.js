@@ -5,14 +5,14 @@ const visible=p=>p && p.visible;
 const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2,visible:visible(a)&&visible(b)});
 
 export class ArcadeGame {
-  constructor(id,random=Math.random){this.id=id;this.random=random;this.score=0;this.misses=0;this.elapsed=0;this.objects=[];this.next=0;this.baseline=null;this.jumpUntil=0;this.duck=false;this.previousHands=null;this.move=0;this.bird={x:.5,y:.55,vy:0};this.lane=1;this.flash='';this.flashUntil=0;this.lastShot=-2;this.ropeCycle=-1;this.car=.5;this.tracking=false;this.goalkeeperX=.5;this.dive=0;}
+  constructor(id,random=Math.random){this.id=id;this.random=random;this.score=0;this.misses=0;this.elapsed=0;this.objects=[];this.next=0;this.baseline=null;this.jumpUntil=0;this.duck=false;this.previousHands=null;this.move=0;this.bird={x:.5,y:.55,vy:0};this.lane=1;this.flash='';this.flashUntil=0;this.lastShot=-2;this.ropeCycle=-1;this.car=.5;this.tracking=false;this.goalkeeperX=.5;this.dive=0;this.pose=null;}
   say(text){this.flash=text;this.flashUntil=this.elapsed+1.1}
   addScore(n=10){this.score+=n;this.say('آفرین! +'+n)}
   miss(text='از دست رفت!'){this.misses++;this.say(text)}
   update(dt,pose){
     dt=clamp(dt,0,.05);
     const l=pose?.left, r=pose?.right, shoulder=pose?.shoulder, hip=pose?.hip;
-    this.tracking=visible(shoulder)&&visible(hip);
+    this.pose=pose;this.tracking=visible(shoulder)&&visible(hip);
     if(!this.tracking) return;
     this.elapsed+=dt;
     if(this.tracking){
@@ -23,8 +23,9 @@ export class ArcadeGame {
       if(!this.duck && y>this.baseline-.025)this.baseline=this.baseline*.995+y*.005;
     }
     const hands=[l,r].filter(visible);
-    if(hands.length&&this.previousHands){const h=hands[0];this.move=distance(h,this.previousHands)/Math.max(dt,.016);}else this.move=0;
-    this.previousHands=hands[0] ? {...hands[0]} : null;
+    const movingHand=this.id==='tennis'?r:hands[0];
+    if(visible(movingHand)&&this.previousHands)this.move=distance(movingHand,this.previousHands)/Math.max(dt,.016);else this.move=0;
+    this.previousHands=visible(movingHand)?{...movingHand}:null;
     const jumped=this.elapsed<this.jumpUntil;
     const randomX=()=>.18+this.random()*.64;
     const spawn=(o,delay)=>{this.objects.push(o);this.next=this.elapsed+delay};
@@ -87,6 +88,11 @@ export class ArcadeGame {
     const px=x=>x*w,py=y=>y*h;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
     const line=(x1,y1,x2,y2,color='#ffffffaa',width=5)=>{ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(px(x1),py(y1));ctx.lineTo(px(x2),py(y2));ctx.stroke()};
     const text=(s,x,y,size=48)=>{ctx.font=`${size}px sans-serif`;ctx.fillStyle='#fff';ctx.fillText(s,px(x),py(y))};
+    const avatar=(x,y,poseMode='stand')=>{
+      ctx.save();ctx.translate(px(x),py(y));ctx.strokeStyle='#263451';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-10,16);ctx.lineTo(-17,39);ctx.moveTo(10,16);ctx.lineTo(17,39);ctx.stroke();ctx.fillStyle='#ffbf44';ctx.beginPath();ctx.roundRect(-18,-22,36,43,9);ctx.fill();ctx.strokeStyle='#ffbf44';ctx.beginPath();ctx.moveTo(-16,-12);ctx.lineTo(-33,poseMode==='jump'?-32:4);ctx.moveTo(16,-12);ctx.lineTo(33,poseMode==='jump'?-32:4);ctx.stroke();ctx.fillStyle='#f4c59b';ctx.beginPath();ctx.arc(0,-33,13,0,7);ctx.fill();ctx.restore();
+    };
+    const backdrop=(top,bottom)=>{const gradient=ctx.createLinearGradient(0,0,0,h);gradient.addColorStop(0,top);gradient.addColorStop(1,bottom);ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);};
+    const hipX=this.pose?.hip?.x??.5;
     if(this.id==='football'){
       // Opaque pitch: the camera is used for control, not as the game background.
       const sky=ctx.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#72caff');sky.addColorStop(.34,'#c6e8f0');sky.addColorStop(.341,'#65b855');sky.addColorStop(1,'#1e864a');ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
@@ -109,19 +115,24 @@ export class ArcadeGame {
       ctx.fillStyle='white';ctx.beginPath();ctx.arc(-49,5,8,0,7);ctx.arc(49,5,8,0,7);ctx.fill();ctx.restore();
       text('به چپ یا راست برو؛ برای شیرجه بدنت را خم کن',.5,.08,23);
     }else if(['pingpong','tennis','volleyball'].includes(this.id)){
-      ctx.fillStyle=this.id==='pingpong'?'#176caa88':'#176c5188';ctx.fillRect(px(.08),py(.78),px(.84),py(.22));line(.1,.78,.9,.78,'white',4);line(.1,.62,.9,.62,'#ffffffaa',3);text(this.id==='volleyball'?'🏐':this.id==='tennis'?'🎾':'🏓',.5,.09,34);
+      backdrop('#496da1',this.id==='pingpong'?'#204b69':'#36945d');
+      ctx.fillStyle='#25354c';ctx.fillRect(0,py(.18),w,py(.12));for(let x=.05;x<1;x+=.04)text('•',x,.24,18);
+      ctx.fillStyle=this.id==='pingpong'?'#175e95':this.id==='tennis'?'#be7658':'#d7a867';ctx.fillRect(px(.08),py(.62),px(.84),py(.38));line(.1,.78,.9,.78,'white',4);line(.1,.62,.9,.62,'#ffffffaa',3);line(.1,.42,.9,.42,'#ffffffbb',3);
+      avatar(clamp(hipX,.1,.9),this.elapsed<this.jumpUntil?.67:.82,this.elapsed<this.jumpUntil?'jump':'stand');
+      if(visible(this.pose?.right)&&this.id!=='volleyball')text(this.id==='tennis'?'🎾':'🏓',this.pose.right.x,this.pose.right.y,40);
+      if(this.id==='volleyball')for(const hand of [this.pose?.left,this.pose?.right].filter(visible))text('✋',hand.x,hand.y,30);
       for(const o of this.objects)text(this.id==='volleyball'?'🏐':this.id==='tennis'?'🎾':'⚪',o.x,o.y,50);
     }else if(this.id==='jump'){
-      let p=(this.elapsed%2.5)/2.5;ctx.strokeStyle='#ffd35e';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(px(.2),py(.75));ctx.quadraticCurveTo(px(.5),py(.75-Math.sin(p*Math.PI*2)*.65),px(.8),py(.75));ctx.stroke();text('وقتی طناب پایین رسید بپر!',.5,.12,27);
+      backdrop('#8bd7ea','#54b85e');avatar(clamp(hipX,.15,.85),this.elapsed<this.jumpUntil?.62:.78,this.elapsed<this.jumpUntil?'jump':'stand');let p=(this.elapsed%2.5)/2.5;ctx.strokeStyle='#ffd35e';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(px(.2),py(.75));ctx.quadraticCurveTo(px(.5),py(.75-Math.sin(p*Math.PI*2)*.65),px(.8),py(.75));ctx.stroke();text('وقتی طناب پایین رسید بپر!',.5,.12,27);
     }else if(this.id==='fly'){
-      text('🕊️',this.bird.x,this.bird.y,70);for(const o of this.objects)text('⭐',o.x,o.y,42);text('بال بزن!',.5,.08,26);
+      backdrop('#65c2ec','#d7f3f3');text('☁️',.18,.22,72);text('☁️',.8,.34,85);text('🕊️',this.bird.x,this.bird.y,70);for(const o of this.objects)text('⭐',o.x,o.y,42);text('بال بزن!',.5,.08,26);
     }else if(this.id==='runner'||this.id==='race'){
-      ctx.fillStyle='#18212dbb';ctx.beginPath();ctx.moveTo(px(.4),py(.15));ctx.lineTo(px(.6),py(.15));ctx.lineTo(px(1),h);ctx.lineTo(0,h);ctx.fill();for(const x of [.36,.64])line(.5+(x-.5)*.2,.15,x,1,'#ffffff99',3);
+      backdrop('#68a9c6','#72ab6d');ctx.fillStyle='#18212d';ctx.beginPath();ctx.moveTo(px(.4),py(.15));ctx.lineTo(px(.6),py(.15));ctx.lineTo(px(1),h);ctx.lineTo(0,h);ctx.fill();for(const x of [.36,.64])line(.5+(x-.5)*.2,.15,x,1,'#ffffff99',3);
       for(const o of this.objects){let x=.5+((.22+o.lane*.28)-.5)*(.25+.75*o.z),y=.18+o.z*.72;text(o.type==='coin'?'🪙':o.type==='low'?'🧱':o.type==='high'?'🚧':'🚙',x,y,25+o.z*65)}
-      text(this.id==='race'?'🏎️':'🏃',this.id==='race'?this.car:.22+this.lane*.28,.9,70);
+      if(this.id==='race')text('🏎️',this.car,.9,70);else avatar(.22+this.lane*.28,this.elapsed<this.jumpUntil?.69:this.duck?.91:.84,this.elapsed<this.jumpUntil?'jump':'stand');
     }else if(this.id==='shoot'){
-      for(const o of this.objects){text('🎯',o.x,o.y,75);ctx.strokeStyle='#c1ff65';ctx.lineWidth=5;ctx.beginPath();ctx.arc(px(o.x),py(o.y),50,-Math.PI/2,-Math.PI/2+Math.PI*2*o.hold/.65);ctx.stroke();}text('دو دست را کنار هم روی هدف نگه دار',.5,.08,24);
-    }else{const icon=this.id==='fruit'?'🍎':this.id==='stars'?'🌟':'🫧';for(const o of this.objects)text(icon,o.x,o.y,52)}
+      backdrop('#4c5669','#283341');avatar(clamp(hipX,.1,.9),.87);const hands=[this.pose?.left,this.pose?.right].filter(visible);if(hands.length===2&&distance(hands[0],hands[1])<.16){const aim=mid(hands[0],hands[1]);text('✚',aim.x,aim.y,45)}for(const o of this.objects){text('🎯',o.x,o.y,75);ctx.strokeStyle='#c1ff65';ctx.lineWidth=5;ctx.beginPath();ctx.arc(px(o.x),py(o.y),50,-Math.PI/2,-Math.PI/2+Math.PI*2*o.hold/.65);ctx.stroke();}text('دو دست را کنار هم روی هدف نگه دار',.5,.08,24);
+    }else{backdrop('#9cd9ed','#64bb83');avatar(clamp(hipX,.1,.9),.85);for(const hand of [this.pose?.left,this.pose?.right].filter(visible))text('✋',hand.x,hand.y,32);const icon=this.id==='fruit'?'🍎':this.id==='stars'?'🌟':'🫧';for(const o of this.objects)text(icon,o.x,o.y,52)}
     if(this.flash&&this.elapsed<this.flashUntil){ctx.fillStyle='#121a27bb';ctx.fillRect(px(.35),py(.82),px(.3),py(.1));text(this.flash,.5,.87,27)}
     if(!this.tracking){ctx.fillStyle='#13152ddd';ctx.fillRect(px(.2),py(.4),px(.6),py(.12));text('بدنت را کامل در تصویر قرار بده',.5,.46,25)}
     ctx.restore();
