@@ -10,7 +10,7 @@ export class ArcadeGame {
   addScore(n=10){this.score+=n;this.say('آفرین! +'+n)}
   miss(text='از دست رفت!'){this.misses++;this.say(text)}
   update(dt,pose){
-    dt=clamp(dt,0,.05);
+    dt=clamp(dt,0,.1);
     const l=pose?.left, r=pose?.right, shoulder=pose?.shoulder, hip=pose?.hip;
     this.pose=pose;this.tracking=visible(shoulder)&&visible(hip);
     if(!this.tracking) return;
@@ -63,12 +63,15 @@ export class ArcadeGame {
       this.dive=lean>.055?1:lean<-.055?-1:0;
       if(this.elapsed>this.next)spawn({x:.5,y:.88,tx:.16+this.random()*.68,t:0,type:'ball'},2.5);
       for(const o of this.objects){
-        o.t+=dt/1.8;o.x=.5+(o.tx-.5)*o.t;o.y=.84-.34*o.t;
-        if(o.t>=.91){
+        o.t+=dt/1.05;o.x=.5+(o.tx-.5)*o.t;o.y=.84-.34*o.t;
+        if(o.t>=.96&&!o.resolved){
           const reach=this.goalkeeperX+this.dive*.11;
-          if(Math.abs(o.tx-reach)<(this.dive?.16:.105)){o.dead=true;this.addScore();this.say(this.dive?'شیرجه و مهار!':'مهار عالی!');}
-          else {o.dead=true;this.miss('گل شد!');}
+          o.resolved=true;o.saved=Math.abs(o.tx-reach)<(this.dive?.16:.105);
+          if(o.saved){this.addScore();this.say(this.dive?'شیرجه و مهار!':'مهار عالی!');}
+          else this.miss('گل شد!');
         }
+        // Keep the ball visible briefly at the goal line after the result.
+        if(o.t>=1.17)o.dead=true;
       }
       this.objects=this.objects.filter(o=>!o.dead);return;
     }
@@ -94,7 +97,9 @@ export class ArcadeGame {
     };
     const backdrop=(top,bottom)=>{const gradient=ctx.createLinearGradient(0,0,0,h);gradient.addColorStop(0,top);gradient.addColorStop(1,bottom);ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);};
     const hipX=this.pose?.hip?.x??.5;
-    if(this.id==='football'){
+    if(this.id==='football' && this.footballScene){
+      this.footballScene.draw(ctx,w,h,this);
+    }else if(this.id==='football'){
       // Opaque pitch: the camera is used for control, not as the game background.
       const sky=ctx.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#72caff');sky.addColorStop(.34,'#c6e8f0');sky.addColorStop(.341,'#65b855');sky.addColorStop(1,'#1e864a');ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
       ctx.fillStyle='#31475b';ctx.fillRect(0,py(.25),w,py(.10));for(let i=0;i<38;i++){ctx.fillStyle=['#f1d26a','#ec7374','#e8edf1','#75cbe7'][i%4];ctx.beginPath();ctx.arc(px((i+.5)/38),py(.30),3,0,7);ctx.fill();}
