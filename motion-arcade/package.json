@@ -17,7 +17,8 @@
     "@capacitor/android": "^8.0.0",
     "@capacitor/core": "^8.0.0",
     "@capacitor/screen-orientation": "^8.0.2",
-    "@mediapipe/tasks-vision": "0.10.22-rc.20250304"
+    "@mediapipe/tasks-vision": "0.10.22-rc.20250304",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",

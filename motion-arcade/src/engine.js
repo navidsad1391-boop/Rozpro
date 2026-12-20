@@ -61,9 +61,9 @@ export class ArcadeGame {
       // Leaning the upper body in either direction performs a dive.
       const lean=shoulder.x-hip.x;
       this.dive=lean>.055?1:lean<-.055?-1:0;
-      if(this.elapsed>this.next)spawn({x:.5,y:.23,tx:.16+this.random()*.68,t:0,type:'ball'},2.5);
+      if(this.elapsed>this.next)spawn({x:.5,y:.88,tx:.16+this.random()*.68,t:0,type:'ball'},2.5);
       for(const o of this.objects){
-        o.t+=dt/1.8;o.x=.5+(o.tx-.5)*o.t;o.y=.24+.52*o.t;
+        o.t+=dt/1.8;o.x=.5+(o.tx-.5)*o.t;o.y=.84-.34*o.t;
         if(o.t>=.91){
           const reach=this.goalkeeperX+this.dive*.11;
           if(Math.abs(o.tx-reach)<(this.dive?.16:.105)){o.dead=true;this.addScore();this.say(this.dive?'شیرجه و مهار!':'مهار عالی!');}
@@ -89,6 +89,7 @@ export class ArcadeGame {
     const line=(x1,y1,x2,y2,color='#ffffffaa',width=5)=>{ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(px(x1),py(y1));ctx.lineTo(px(x2),py(y2));ctx.stroke()};
     const text=(s,x,y,size=48)=>{ctx.font=`${size}px sans-serif`;ctx.fillStyle='#fff';ctx.fillText(s,px(x),py(y))};
     const avatar=(x,y,poseMode='stand')=>{
+      if(this.character){this.character.draw(ctx,px(x),py(y),170,0);return;}
       ctx.save();ctx.translate(px(x),py(y));ctx.strokeStyle='#263451';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-10,16);ctx.lineTo(-17,39);ctx.moveTo(10,16);ctx.lineTo(17,39);ctx.stroke();ctx.fillStyle='#ffbf44';ctx.beginPath();ctx.roundRect(-18,-22,36,43,9);ctx.fill();ctx.strokeStyle='#ffbf44';ctx.beginPath();ctx.moveTo(-16,-12);ctx.lineTo(-33,poseMode==='jump'?-32:4);ctx.moveTo(16,-12);ctx.lineTo(33,poseMode==='jump'?-32:4);ctx.stroke();ctx.fillStyle='#f4c59b';ctx.beginPath();ctx.arc(0,-33,13,0,7);ctx.fill();ctx.restore();
     };
     const backdrop=(top,bottom)=>{const gradient=ctx.createLinearGradient(0,0,0,h);gradient.addColorStop(0,top);gradient.addColorStop(1,bottom);ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);};
@@ -100,19 +101,15 @@ export class ArcadeGame {
       ctx.fillStyle='#298e4e';ctx.beginPath();ctx.moveTo(px(.15),py(.34));ctx.lineTo(px(.85),py(.34));ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.fill();
       for(let i=0;i<5;i++){ctx.fillStyle=i%2?'#ffffff0b':'#0000000b';ctx.fillRect(0,py(.36+i*.13),w,py(.065));}
       line(.15,.34,0,1,'#ffffffbb',3);line(.85,.34,1,1,'#ffffffbb',3);line(0,.90,1,.90,'#ffffffcc',3);
-      // Goal mouth and net frame the keeper from the player's point of view.
-      line(.07,.18,.07,.89,'#ffffff',8);line(.93,.18,.93,.89,'#ffffff',8);line(.07,.18,.93,.18,'#ffffff',8);
-      for(let x=.17;x<.93;x+=.1)line(x,.18,x,.88,'#ffffff33',1);for(let y=.28;y<.89;y+=.1)line(.07,y,.93,y,'#ffffff33',1);
-      // The striker waits at the far end.
-      text('⚽',.50,.41,17);ctx.fillStyle='#e95343';ctx.beginPath();ctx.arc(px(.5),py(.315),9,0,7);ctx.fill();ctx.fillRect(px(.491),py(.33),px(.018),py(.055));line(.5,.38,.48,.41,'#243748',4);line(.5,.38,.52,.41,'#243748',4);
-      for(const o of this.objects)text('⚽',o.x,o.y,Math.round(20+o.t*53));
-      // Draw the keeper as a character, rotated when diving.
-      const gx=px(this.goalkeeperX+this.dive*.055),gy=py(.77);ctx.save();ctx.translate(gx,gy);ctx.rotate(this.dive*.85);
-      ctx.strokeStyle='#172a43';ctx.lineWidth=14;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-14,25);ctx.lineTo(-23,55);ctx.moveTo(14,25);ctx.lineTo(23,55);ctx.stroke();
-      ctx.fillStyle='#ffcf3f';ctx.beginPath();ctx.roundRect(-24,-28,48,61,12);ctx.fill();
-      ctx.strokeStyle='#ffcf3f';ctx.lineWidth=13;ctx.beginPath();ctx.moveTo(-22,-18);ctx.lineTo(-47,4);ctx.moveTo(22,-18);ctx.lineTo(47,4);ctx.stroke();
-      ctx.fillStyle='#f4c59b';ctx.beginPath();ctx.arc(0,-40,17,0,Math.PI*2);ctx.fill();ctx.fillStyle='#27344a';ctx.beginPath();ctx.arc(0,-46,15,Math.PI,Math.PI*2);ctx.fill();
-      ctx.fillStyle='white';ctx.beginPath();ctx.arc(-49,5,8,0,7);ctx.arc(49,5,8,0,7);ctx.fill();ctx.restore();
+      // Shooter's view: distant goal and goalkeeper, ball travels away from the camera.
+      line(.12,.21,.12,.56,'#ffffff',7);line(.88,.21,.88,.56,'#ffffff',7);line(.12,.21,.88,.21,'#ffffff',7);line(.12,.56,.88,.56,'#ffffffaa',4);
+      for(let x=.2;x<.88;x+=.08)line(x,.21,x,.56,'#ffffff55',1);for(let y=.28;y<.56;y+=.07)line(.12,y,.88,y,'#ffffff55',1);
+      const gx=px(this.goalkeeperX+this.dive*.055),gy=py(.48);
+      if(this.character)this.character.draw(ctx,gx,gy,150,this.dive);
+      else avatar(this.goalkeeperX,.48,this.dive?'jump':'stand');
+      for(const o of this.objects)text('⚽',o.x,o.y,Math.round(65-o.t*39));
+      // The shooter is visible in the foreground, facing the goal.
+      if(this.character)this.character.draw(ctx,px(.5),py(.89),190,0,true);else avatar(.5,.89);
       text('به چپ یا راست برو؛ برای شیرجه بدنت را خم کن',.5,.08,23);
     }else if(['pingpong','tennis','volleyball'].includes(this.id)){
       backdrop('#496da1',this.id==='pingpong'?'#204b69':'#36945d');

@@ -33,3 +33,7 @@ npx cap open android
 ## ساخت APK با GitHub Actions
 
 گردش‌کار `Build Jonbojosh APK` را از بخش Actions مخزن اجرا کنید. خروجی `jonbojosh-debug-apk` یک APK آزمایشی است. گردش‌کار مدل را هنگام ساخت از Google Storage دریافت و در APK قرار می‌دهد. برای نسخهٔ انتشار عمومی، امضای انتشار و آزمون روی دستگاه واقعی لازم است.
+
+## اعتبار مدل سه‌بعدی
+
+شخصیت سه‌بعدی **Cesium Man** ساختهٔ Cesium (۲۰۱۷)، با مجوز [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/) از [مخزن نمونه‌های Khronos](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan) دریافت شده است. مدل بدون تغییر در `public/characters/cesium-man.glb` قرار دارد. نام و نشان Cesium مشمول حقوق علامت تجاری است. روی دستگاه فاقد WebGL شخصیت دوبعدی جایگزین می‌شود.
