@@ -5,7 +5,7 @@ const visible=p=>p && p.visible;
 const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2,visible:visible(a)&&visible(b)});
 
 export class ArcadeGame {
-  constructor(id,random=Math.random){this.id=id;this.random=random;this.score=0;this.misses=0;this.elapsed=0;this.objects=[];this.next=0;this.baseline=null;this.jumpUntil=0;this.duck=false;this.previousHands=null;this.move=0;this.bird={x:.5,y:.55,vy:0};this.lane=1;this.flash='';this.flashUntil=0;this.lastShot=-2;this.ropeCycle=-1;this.car=.5;this.tracking=false;}
+  constructor(id,random=Math.random){this.id=id;this.random=random;this.score=0;this.misses=0;this.elapsed=0;this.objects=[];this.next=0;this.baseline=null;this.jumpUntil=0;this.duck=false;this.previousHands=null;this.move=0;this.bird={x:.5,y:.55,vy:0};this.lane=1;this.flash='';this.flashUntil=0;this.lastShot=-2;this.ropeCycle=-1;this.car=.5;this.tracking=false;this.goalkeeperX=.5;this.dive=0;}
   say(text){this.flash=text;this.flashUntil=this.elapsed+1.1}
   addScore(n=10){this.score+=n;this.say('آفرین! +'+n)}
   miss(text='از دست رفت!'){this.misses++;this.say(text)}
@@ -54,10 +54,21 @@ export class ArcadeGame {
       this.objects=this.objects.filter(o=>!o.dead);return;
     }
     if(this.id==='football'){
-      if(this.elapsed>this.next)spawn({x:.5,y:.31,tx:randomX(),ty:.27+this.random()*.48,t:0,type:'ball'},2.1);
-      for(const o of this.objects){o.t+=dt/1.65;o.x=.5+(o.tx-.5)*o.t;o.y=.31+(o.ty-.31)*o.t;
-        if(o.t>.52&&hands.some(h=>distance(h,o)<.07+o.t*.045)){o.dead=true;this.addScore();this.say('مهار عالی!');}
-        else if(o.t>=1){o.dead=true;this.miss('گل شد!');}}
+      // Follow the player's position, not the position of an individual hand.
+      const bodyX=clamp((hip.x-.15)/.70,.13,.87);
+      this.goalkeeperX+=(bodyX-this.goalkeeperX)*Math.min(1,dt*10);
+      // Leaning the upper body in either direction performs a dive.
+      const lean=shoulder.x-hip.x;
+      this.dive=lean>.055?1:lean<-.055?-1:0;
+      if(this.elapsed>this.next)spawn({x:.5,y:.23,tx:.16+this.random()*.68,t:0,type:'ball'},2.5);
+      for(const o of this.objects){
+        o.t+=dt/1.8;o.x=.5+(o.tx-.5)*o.t;o.y=.24+.52*o.t;
+        if(o.t>=.91){
+          const reach=this.goalkeeperX+this.dive*.11;
+          if(Math.abs(o.tx-reach)<(this.dive?.16:.105)){o.dead=true;this.addScore();this.say(this.dive?'شیرجه و مهار!':'مهار عالی!');}
+          else {o.dead=true;this.miss('گل شد!');}
+        }
+      }
       this.objects=this.objects.filter(o=>!o.dead);return;
     }
     if(['pingpong','tennis','volleyball'].includes(this.id)){
@@ -77,11 +88,26 @@ export class ArcadeGame {
     const line=(x1,y1,x2,y2,color='#ffffffaa',width=5)=>{ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(px(x1),py(y1));ctx.lineTo(px(x2),py(y2));ctx.stroke()};
     const text=(s,x,y,size=48)=>{ctx.font=`${size}px sans-serif`;ctx.fillStyle='#fff';ctx.fillText(s,px(x),py(y))};
     if(this.id==='football'){
-      ctx.fillStyle='#12643555';ctx.fillRect(0,py(.76),w,py(.24));
-      line(.1,.78,.1,.16,'white',7);line(.9,.78,.9,.16,'white',7);line(.1,.16,.9,.16,'white',7);
-      for(let x=.2;x<.9;x+=.1)line(x,.16,x,.78,'#ffffff55',1);for(let y=.26;y<.78;y+=.1)line(.1,y,.9,y,'#ffffff55',1);
-      text('دروازه‌بان',.5,.08,25);
-      for(const o of this.objects)text('⚽',o.x,o.y,Math.round(26+o.t*58));
+      // Opaque pitch: the camera is used for control, not as the game background.
+      const sky=ctx.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#72caff');sky.addColorStop(.34,'#c6e8f0');sky.addColorStop(.341,'#65b855');sky.addColorStop(1,'#1e864a');ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+      ctx.fillStyle='#31475b';ctx.fillRect(0,py(.25),w,py(.10));for(let i=0;i<38;i++){ctx.fillStyle=['#f1d26a','#ec7374','#e8edf1','#75cbe7'][i%4];ctx.beginPath();ctx.arc(px((i+.5)/38),py(.30),3,0,7);ctx.fill();}
+      ctx.fillStyle='#298e4e';ctx.beginPath();ctx.moveTo(px(.15),py(.34));ctx.lineTo(px(.85),py(.34));ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.fill();
+      for(let i=0;i<5;i++){ctx.fillStyle=i%2?'#ffffff0b':'#0000000b';ctx.fillRect(0,py(.36+i*.13),w,py(.065));}
+      line(.15,.34,0,1,'#ffffffbb',3);line(.85,.34,1,1,'#ffffffbb',3);line(0,.90,1,.90,'#ffffffcc',3);
+      // Goal mouth and net frame the keeper from the player's point of view.
+      line(.07,.18,.07,.89,'#ffffff',8);line(.93,.18,.93,.89,'#ffffff',8);line(.07,.18,.93,.18,'#ffffff',8);
+      for(let x=.17;x<.93;x+=.1)line(x,.18,x,.88,'#ffffff33',1);for(let y=.28;y<.89;y+=.1)line(.07,y,.93,y,'#ffffff33',1);
+      // The striker waits at the far end.
+      text('⚽',.50,.41,17);ctx.fillStyle='#e95343';ctx.beginPath();ctx.arc(px(.5),py(.315),9,0,7);ctx.fill();ctx.fillRect(px(.491),py(.33),px(.018),py(.055));line(.5,.38,.48,.41,'#243748',4);line(.5,.38,.52,.41,'#243748',4);
+      for(const o of this.objects)text('⚽',o.x,o.y,Math.round(20+o.t*53));
+      // Draw the keeper as a character, rotated when diving.
+      const gx=px(this.goalkeeperX+this.dive*.055),gy=py(.77);ctx.save();ctx.translate(gx,gy);ctx.rotate(this.dive*.85);
+      ctx.strokeStyle='#172a43';ctx.lineWidth=14;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-14,25);ctx.lineTo(-23,55);ctx.moveTo(14,25);ctx.lineTo(23,55);ctx.stroke();
+      ctx.fillStyle='#ffcf3f';ctx.beginPath();ctx.roundRect(-24,-28,48,61,12);ctx.fill();
+      ctx.strokeStyle='#ffcf3f';ctx.lineWidth=13;ctx.beginPath();ctx.moveTo(-22,-18);ctx.lineTo(-47,4);ctx.moveTo(22,-18);ctx.lineTo(47,4);ctx.stroke();
+      ctx.fillStyle='#f4c59b';ctx.beginPath();ctx.arc(0,-40,17,0,Math.PI*2);ctx.fill();ctx.fillStyle='#27344a';ctx.beginPath();ctx.arc(0,-46,15,Math.PI,Math.PI*2);ctx.fill();
+      ctx.fillStyle='white';ctx.beginPath();ctx.arc(-49,5,8,0,7);ctx.arc(49,5,8,0,7);ctx.fill();ctx.restore();
+      text('به چپ یا راست برو؛ برای شیرجه بدنت را خم کن',.5,.08,23);
     }else if(['pingpong','tennis','volleyball'].includes(this.id)){
       ctx.fillStyle=this.id==='pingpong'?'#176caa88':'#176c5188';ctx.fillRect(px(.08),py(.78),px(.84),py(.22));line(.1,.78,.9,.78,'white',4);line(.1,.62,.9,.62,'#ffffffaa',3);text(this.id==='volleyball'?'🏐':this.id==='tennis'?'🎾':'🏓',.5,.09,34);
       for(const o of this.objects)text(this.id==='volleyball'?'🏐':this.id==='tennis'?'🎾':'⚪',o.x,o.y,50);
