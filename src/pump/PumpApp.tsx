@@ -22,7 +22,8 @@ const RECEIPTS_KEY = 'pump-game-receipts-v1';
 const initialScreen: PumpScreen = { phase: 'idle', sale: 0, liters: 0, pricePerLiter: PRICE, playerName: '', message: 'آمادهٔ سوخت‌گیری', receiptId: '' };
 const peerOptions: PeerOptions = {
   host: '0.peerjs.com', port: 443, secure: true, debug: 0,
-  config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] },
+  // Keep PeerJS's default ICE servers: they include public TURN relays as a fallback
+  // when a direct STUN/WebRTC path is blocked by NAT or firewall rules.
 };
 const stationPeerId = (code: string) => `pump-${code}`;
 function pairingCode() {
