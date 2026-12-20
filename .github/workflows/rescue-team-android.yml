@@ -1,0 +1,39 @@
+name: Build Rescue Team APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [arena/b1314cbb-rozpro]
+    paths:
+      - 'rescue-team/**'
+      - '.github/workflows/rescue-team-android.yml'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rescue-team
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rescue-team/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - run: npm ci
+      - run: npm test
+      - run: npm run android:sync
+      - run: cd android && ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paw-base-debug-apk
+          path: rescue-team/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

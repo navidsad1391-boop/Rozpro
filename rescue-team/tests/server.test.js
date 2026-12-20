@@ -1,0 +1,13 @@
+import {test,after} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import WebSocket from 'ws';
+const port=4300+Math.floor(Math.random()*1000);const proc=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port)},stdio:['ignore','pipe','pipe']});after(()=>proc.kill());
+async function start(){await new Promise((resolve,reject)=>{let timeout=setTimeout(()=>reject(Error('server timeout')),10000);proc.stdout.once('data',()=>{clearTimeout(timeout);resolve()});proc.once('exit',()=>reject(Error('server exited')))})}
+function connect(){return new Promise((resolve,reject)=>{const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`);ws.on('open',()=>resolve(ws));ws.on('error',reject)})}
+function waiter(ws,type,predicate=()=>true){return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{ws.off('message',handler);reject(Error('missing '+type))},3000);function handler(data){const v=JSON.parse(data);if(v.type===type&&predicate(v)){clearTimeout(timeout);ws.off('message',handler);resolve(v)}}ws.on('message',handler)})}
+function send(ws,data){ws.send(JSON.stringify(data))}
+test('rooms, roles, mission permissions, arrival and signaling are scoped',async()=>{await start();const commander=await connect(),dog=await connect(),outsider=await connect();const joined=waiter(commander,'joined');send(commander,{type:'create',name:'A'});const room=await joined;assert.equal(room.code.length,6);
+const joinDog=waiter(dog,'joined');send(dog,{type:'join',code:room.code,name:'B'});const d=await joinDog;let next=waiter(dog,'state',x=>x.players.some(p=>p.id===d.id&&p.role==='chase'));send(dog,{type:'role',role:'chase'});await next;
+const denied=waiter(dog,'error');send(dog,{type:'mission',mission:{title:'x',markers:[]}});assert.match((await denied).message,/فرمانده/);
+const mission=waiter(dog,'state',x=>!!x.mission);send(commander,{type:'mission',mission:{title:'آتش',description:'کمک',markers:[{icon:'fire',x:.5,y:.3}]}});assert.equal((await mission).mission.markers[0].icon,'fire');
+const alarm=waiter(dog,'alarm');send(commander,{type:'alarm'});await alarm;const arrival=waiter(commander,'state',x=>x.players.some(p=>p.id===d.id&&p.arrived));send(dog,{type:'arrive'});await arrival;
+const outjoin=waiter(outsider,'joined');send(outsider,{type:'create',name:'C'});const out=await outjoin;let received=false;outsider.on('message',data=>{if(JSON.parse(data).type==='signal')received=true});send(commander,{type:'signal',to:out.id,data:{candidate:'test'}});await new Promise(r=>setTimeout(r,100));assert.equal(received,false);
+commander.close();dog.close();outsider.close()});
