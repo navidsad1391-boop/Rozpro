@@ -10,7 +10,8 @@
     "android:add": "cap add android",
     "android:sync": "npm run build && cap sync android",
     "predev": "node scripts/copy-wasm.js",
-    "prebuild": "node scripts/copy-wasm.js"
+    "prebuild": "node scripts/copy-wasm.js",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
