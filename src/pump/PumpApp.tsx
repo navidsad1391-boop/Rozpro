@@ -45,27 +45,51 @@ async function hashPin(pin: string) {
   }
   return `local-${pin}`;
 }
-function PumpFace({ screen }: { screen: PumpScreen }) {
+function PumpFace({ screen, pin, pinEnabled, authorized, playerName, onPinKey, onVerify }: {
+  screen: PumpScreen;
+  pin: string;
+  pinEnabled: boolean;
+  authorized: boolean;
+  playerName: string;
+  onPinKey: (key: string) => void;
+  onVerify: () => void;
+}) {
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  return <section className={`tp-pump-face tp-phase-${screen.phase}`} aria-label="نمایشگر پمپ بنزین بازی">
+  const digits = ['1','2','3','4','5','6','7','8','9','*','0','#'];
+  return <section className={`tp-pump-face tp-phase-${screen.phase}`} aria-label="نمایشگر واقعی پمپ بنزین بازی">
     <div className="tp-brand-strip"><span className="tp-brand-mark">پ</span><div><strong>پمپ‌بازی</strong><small>جایگاه کودکانهٔ شمارهٔ ۰۱</small></div><span className="tp-live"><i /> {screen.phase === 'fueling' ? 'در حال سوخت‌گیری' : 'سامانهٔ بازی'}</span></div>
-    <div className="tp-display-row">
-      <div className="tp-meter"><div className="tp-meter-title"><span>مبلغ فروش</span><span>SALE · اعتبار بازی</span></div><div className="tp-lcd"><strong>{money(screen.sale)}</strong><span>اعتبار</span></div></div>
-      <div className="tp-meter"><div className="tp-meter-title"><span>مقدار سوخت</span><span>LITER · لیتر</span></div><div className="tp-lcd"><strong>{screen.liters.toLocaleString('fa-IR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span>لیتر</span></div></div>
+    <div className="tp-real-pump-wrap">
+      <img className="tp-real-pump-photo" src="./pump/fuel-dispenser.jpg" alt="پنل واقعی پمپ بنزین با نمایشگرها، کارت‌خوان و صفحه‌کلید" />
+      <div className="tp-photo-lcd tp-photo-lcd-sale" aria-live="polite"><small>مبلغ فروش</small><strong>{money(screen.sale)}</strong></div>
+      <div className="tp-photo-lcd tp-photo-lcd-liters" aria-live="polite"><small>مقدار سوخت</small><strong>{screen.liters.toLocaleString('fa-IR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
+      {playerName && <span className="tp-photo-player">{playerName}</span>}
     </div>
-    <div className="tp-face-center">
-      <div className="tp-lcd-status"><div className="tp-mini-screen"><span>نوع سوخت</span><strong>بنزین بازی</strong><small>{screen.phase === 'fueling' ? 'جریان سوخت فعال است' : screen.phase === 'receipt' ? 'تراکنش ثبت شد' : 'برای شروع کارت بزنید'}</small></div><div className="tp-price-tag"><span>نرخ هر لیتر</span><strong>{money(screen.pricePerLiter)} <small>اعتبار</small></strong></div></div>
-      <div className="tp-hardware-row">
-        <div className="tp-card-slot"><div className="tp-slot-light" /><div className="tp-slot" /><span>کارت سوخت بازی</span></div>
-        <div className="tp-pinpad"><div className="tp-pinpad-screen">{screen.phase === 'idle' ? 'READY' : screen.phase === 'fueling' ? 'FILLING' : screen.phase === 'receipt' ? 'PAID' : 'CARD OK'}</div><div className="tp-pinpad-grid">{['۱','۲','۳','۴','۵','۶','۷','۸','۹','پاک','۰','تأیید'].map((key) => <b key={key} className={key === 'تأیید' ? 'tp-key-ok' : key === 'پاک' ? 'tp-key-clear' : ''}>{key}</b>)}</div><span>صفحه‌کلید رمز</span></div>
-        <div className="tp-nozzle-art"><div className="tp-nozzle-cradle"><span>نازل</span></div><div className="tp-hose" /><div className="tp-nozzle"><i /><b /></div><small>{screen.phase === 'fueling' ? 'نازل برداشته شده' : 'نازل آماده'}</small></div>
+    <div className="tp-real-console-row">
+      <div className="tp-console-instructions">
+        <span className="tp-kicker">کارت‌خوان و رمز بازی</span>
+        <strong>{authorized ? 'کارت تأیید شد' : 'رمز کارت را روی دکمه‌های پمپ بزنید'}</strong>
+        <small>{authorized ? `${playerName} · آمادهٔ سوخت‌گیری` : 'ابتدا کارت بازیکن را انتخاب کنید، سپس کلیدهای عکس را لمس کنید.'}</small>
+        <div className={`tp-pin-readout ${authorized ? 'is-authorized' : ''}`} aria-live="polite">
+          <span>رمز واردشده</span><b dir="ltr">{authorized ? '✓ تأیید' : pin ? '•'.repeat(pin.length) : '— — — —'}</b>
+        </div>
       </div>
-      <div className="tp-screen-status"><span className="tp-status-dot" />{screen.message}{screen.playerName && <strong> · {screen.playerName}</strong>}</div>
+      <div className="tp-photo-keypad" aria-label="صفحه‌کلید روی عکس پمپ؛ برای واردکردن رمز کلیدها را لمس کنید">
+        <img src="./pump/keypad-closeup.jpg" alt="نمای نزدیک صفحه‌کلید فیزیکی پمپ بنزین" />
+        <div className="tp-photo-numeric-grid">
+          {digits.map((digit) => <button key={digit} type="button" disabled={!pinEnabled || digit === '*' || digit === '#'} aria-label={digit === '*' || digit === '#' ? 'کلید غیرفعال' : `عدد ${digit}`} onClick={() => onPinKey(digit)}>{digit}</button>)}
+        </div>
+        <div className="tp-photo-action-keys">
+          <button type="button" className="tp-photo-clear-key" disabled={!pinEnabled} aria-label="پاک‌کردن رمز" onClick={() => onPinKey('clear')} />
+          <button type="button" className="tp-photo-back-key" disabled={!pinEnabled} aria-label="حذف رقم آخر" onClick={() => onPinKey('back')} />
+          <button type="button" className="tp-photo-enter-key" disabled={!pinEnabled} aria-label="تأیید رمز کارت" onClick={onVerify}><span>تأیید</span></button>
+        </div>
+      </div>
     </div>
+    <div className="tp-screen-status"><span className="tp-status-dot" />{screen.message}{screen.playerName && <strong> · {screen.playerName}</strong>}</div>
     <div className="tp-bottom-strip"><span>اعتبار بازی است؛ پرداخت و سوخت واقعی ندارد.</span><span>{clock.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}</span></div>
   </section>;
 }
@@ -73,9 +97,15 @@ function PumpFace({ screen }: { screen: PumpScreen }) {
 function NozzleRemote({ screen, pressed, connected, onPress, onRelease }: { screen: PumpScreen; pressed: boolean; connected: boolean; onPress: () => void; onRelease: () => void }) {
   return <section className={`tp-nozzle-device ${pressed ? 'is-pressed' : ''}`}>
     <div className="tp-nozzle-device-head"><span className="tp-nozzle-dot" /><div><strong>دستهٔ بنزین بازی</strong><small>گوشی اول · کنترل نازل</small></div><span className="tp-nozzle-status">{!connected ? 'در انتظار اتصال' : pressed ? 'در حال فشار دادن' : screen.phase === 'fueling' ? 'در حال سوخت‌گیری' : 'آماده'}</span></div>
-    <div className="tp-nozzle-stage"><div className="tp-nozzle-hose-visual" /><div className="tp-nozzle-handle-visual"><div className="tp-nozzle-tip-visual" /><button className="tp-nozzle-press-area" disabled={!connected} aria-label="برای بنزین زدن نازل را نگه دارید" onPointerDown={(event) => { event.preventDefault(); try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Optional on older browsers. */ } onPress(); }} onPointerUp={(event) => { onRelease(); try { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* Optional on older browsers. */ } }} onPointerCancel={onRelease} onLostPointerCapture={onRelease} onKeyDown={(event) => { if ((event.key === ' ' || event.key === 'Enter') && !pressed) { event.preventDefault(); onPress(); } }} onKeyUp={(event) => { if ((event.key === ' ' || event.key === 'Enter') && pressed) { event.preventDefault(); onRelease(); } }}><span className="tp-trigger" /><strong>{pressed ? 'در حال بنزین زدن…' : 'نگه‌دار و بنزین بزن'}</strong><small>برای توقف، رها کن</small></button><div className="tp-nozzle-grip" /><div className="tp-nozzle-spout" /></div><div className="tp-nozzle-stage-caption"><span>نازل بنزین</span><span>{screen.playerName ? `بازیکن: ${screen.playerName}` : 'روی دسته فشار بده'}</span></div></div>
+    <div className="tp-nozzle-stage">
+      <div className="tp-nozzle-photo-wrap">
+        <img className="tp-real-nozzle-photo" src="./pump/nozzle-photo.jpg" alt="دستهٔ واقعی نازل قرمز پمپ بنزین" />
+        <button className="tp-real-trigger-button" type="button" disabled={!connected} aria-label="برای بنزین‌زدن ماشهٔ نازل را نگه دارید" onPointerDown={(event) => { event.preventDefault(); try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Optional on older browsers. */ } onPress(); }} onPointerUp={(event) => { onRelease(); try { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* Optional on older browsers. */ } }} onPointerCancel={onRelease} onLostPointerCapture={onRelease} onKeyDown={(event) => { if ((event.key === ' ' || event.key === 'Enter') && !pressed) { event.preventDefault(); onPress(); } }} onKeyUp={(event) => { if ((event.key === ' ' || event.key === 'Enter') && pressed) { event.preventDefault(); onRelease(); } }}><span>{pressed ? 'در حال پمپ…' : 'ماشه'}</span></button>
+      </div>
+      <div className="tp-nozzle-stage-caption"><span>دستهٔ نازل واقعی</span><span>{screen.playerName ? `بازیکن: ${screen.playerName}` : 'ماشه را نگه دارید'}</span></div>
+    </div>
     <div className="tp-nozzle-live"><span className={screen.phase === 'fueling' ? 'live' : ''} />{screen.phase === 'fueling' ? 'پمپ فعال است؛ مقدار روی گوشی دوم بالا می‌رود.' : screen.message}</div>
-    <p className="tp-nozzle-safety">نگه‌داشتن دسته، پمپ را فعال می‌کند. فقط گوشی دوم کارت و پرداخت بازی را مدیریت می‌کند.</p>
+    <p className="tp-nozzle-safety">برای شروع سوخت‌گیری، ماشهٔ روی عکس نازل را نگه دارید؛ برای توقف رها کنید.</p>
   </section>;
 }
 
@@ -359,7 +389,7 @@ function PumpApp() {
     </section> : <div className="tp-controller-layout">
       <section className="tp-main-column">
         <div className="tp-heading"><div><p className="tp-kicker">جایگاه بازی شما</p><h1>پمپ را روشن کنیم؟</h1><p>کارت بازی را انتخاب کنید، رمز بزنید و نازل را برای چند لیتر بنزین بازی فعال کنید.</p></div><div className="tp-pump-id"><span>جایگاه</span><strong>۰۱</strong></div></div>
-        <PumpFace screen={pumpScreen} />
+        <PumpFace screen={pumpScreen} pin={pin} pinEnabled={Boolean(activeProfile) && !authorized} authorized={authorized} playerName={activeProfile?.name || ''} onPinKey={(key) => { if (key === 'clear' || key === 'back') appendPin(key); else if (activeProfile && !authorized && key !== '*' && key !== '#') appendPin(key); }} onVerify={() => void verifyCard()} />
         <div className="tp-howto"><span className="tp-step"><b>۱</b> انتخاب کارت</span><i>›</i><span className="tp-step"><b>۲</b> واردکردن رمز</span><i>›</i><span className="tp-step"><b>۳</b> شروع سوخت‌گیری</span></div>
       </section>
       <aside className="tp-control-column">
@@ -369,14 +399,9 @@ function PumpApp() {
           <select id="player-select" value={selectedId} onChange={(event) => { setSelectedId(event.target.value); setPin(''); setAuthorized(false); setLatestReceipt(null); }}>
             <option value="">انتخاب کارت بازیکن</option>{profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} ···· {profile.card.slice(-4)}</option>)}
           </select>
-          {activeProfile ? <div className="tp-virtual-card"><div className="tp-card-chip" /><div><small>PUMP GAME · کارت مجازی</small><strong>•••• •••• •••• {activeProfile.card.slice(-4)}</strong><span>{activeProfile.name}</span></div><b>▰</b></div> : <div className="tp-empty-card">برای شروع، یکی از کارت‌های بازی را انتخاب کنید.</div>}
+          {activeProfile ? <div className="tp-virtual-card"><img src="./pump/fuel-card.jpg" alt="کارت سوخت قرمز نمونه" /><div className="tp-card-overlay"><small>کارت سوخت مجازی بازی</small><strong>•••• •••• {activeProfile.card.slice(-4)}</strong><span>{activeProfile.name}</span></div><b className="tp-card-game-mark">بازی</b></div> : <div className="tp-empty-card">برای شروع، یکی از کارت‌های بازی را انتخاب کنید.</div>}
           {activeProfile && <div className="tp-balance-line"><span>اعتبار قابل‌استفاده</span><strong>{money(activeProfile.balance)} <small>اعتبار بازی</small></strong></div>}
-          {!authorized ? <>
-            <label className="tp-label" htmlFor="pin-entry">رمز شخصی کارت (۴ تا ۸ رقم)</label>
-            <input id="pin-entry" className="tp-pin-input" type="password" inputMode="numeric" maxLength={8} autoComplete="off" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="••••" onKeyDown={(event) => { if (event.key === 'Enter') void verifyCard(); }} />
-            <div className="tp-keypad" aria-label="صفحه‌کلید واردکردن رمز">{['1','2','3','4','5','6','7','8','9','پاک','0','⌫'].map((key) => <button type="button" key={key} onClick={() => appendPin(key === 'پاک' ? 'clear' : key === '⌫' ? 'back' : key)}>{key}</button>)}</div>
-            <button className="tp-primary tp-full" onClick={() => void verifyCard()}>تأیید کارت و رمز <span>←</span></button>
-          </> : <div className="tp-authorized"><span>✓</span><div><strong>کارت تأیید شد</strong><small>{activeProfile?.name} · آمادهٔ پرداخت بازی</small></div><button onClick={() => setAuthorized(false)}>خروج</button></div>}
+          {!authorized ? <p className="tp-pin-hint">رمز کارت را با لمس کلیدهای روی عکس پمپ وارد کنید؛ کلید سبز برای تأیید است.</p> : <div className="tp-authorized"><span>✓</span><div><strong>کارت تأیید شد</strong><small>{activeProfile?.name} · آمادهٔ پرداخت بازی</small></div><button onClick={() => { setAuthorized(false); setPin(''); }}>خروج</button></div>}
         </section>
 
         <section className="tp-card tp-fuel-card">
