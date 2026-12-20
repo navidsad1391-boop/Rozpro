@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - arena/e7974213-rozpro
+      - arena/c6f76bd4-rozpro
       - main
     paths:
       - .github/workflows/pages.yml
@@ -13,6 +13,7 @@ on:
       - vite.config.ts
       - tsconfig.json
       - index.html
+      - pump.html
       - src/**
       - public/**
 

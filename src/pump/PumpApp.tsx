@@ -1,7 +1,8 @@
-import { FormEvent, PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import Peer, { type DataConnection, type PeerOptions } from 'peerjs';
 
 type Profile = { id: string; name: string; pinHash: string; balance: number; card: string };
-type PumpRoom = { code: string; key: string };
+type PumpRoom = { code: string };
 type PumpScreen = {
   phase: 'idle' | 'card' | 'fueling' | 'receipt';
   sale: number;
@@ -18,9 +19,18 @@ type Receipt = { id: string; name: string; liters: number; sale: number; at: str
 const PRICE = 250;
 const PROFILES_KEY = 'pump-game-profiles-v1';
 const RECEIPTS_KEY = 'pump-game-receipts-v1';
-const ROOM_KEY = 'pump-game-controller-room-v1';
-const DISPLAY_KEY = 'pump-game-display-room-v1';
 const initialScreen: PumpScreen = { phase: 'idle', sale: 0, liters: 0, pricePerLiter: PRICE, playerName: '', message: 'آمادهٔ سوخت‌گیری', receiptId: '' };
+const peerOptions: PeerOptions = {
+  host: '0.peerjs.com', port: 443, secure: true, debug: 0,
+  config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] },
+};
+const stationPeerId = (code: string) => `pump-${code}`;
+function pairingCode() {
+  const random = new Uint32Array(2);
+  crypto.getRandomValues(random);
+  const value = (BigInt(random[0]) << 32n) | BigInt(random[1]);
+  return String(1_000_000_000n + value % 9_000_000_000n);
+}
 
 function readJson<T>(key: string, fallback: T): T {
   try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; }
@@ -35,13 +45,6 @@ async function hashPin(pin: string) {
   }
   return `local-${pin}`;
 }
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) }, cache: 'no-store' });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || 'اتصال به نمایشگر برقرار نشد.');
-  return body as T;
-}
-
 function PumpFace({ screen }: { screen: PumpScreen }) {
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
@@ -67,10 +70,10 @@ function PumpFace({ screen }: { screen: PumpScreen }) {
   </section>;
 }
 
-function NozzleRemote({ screen, pressed, onPress, onRelease }: { screen: PumpScreen; pressed: boolean; onPress: () => void; onRelease: () => void }) {
+function NozzleRemote({ screen, pressed, connected, onPress, onRelease }: { screen: PumpScreen; pressed: boolean; connected: boolean; onPress: () => void; onRelease: () => void }) {
   return <section className={`tp-nozzle-device ${pressed ? 'is-pressed' : ''}`}>
-    <div className="tp-nozzle-device-head"><span className="tp-nozzle-dot" /><div><strong>دستهٔ بنزین بازی</strong><small>گوشی اول · کنترل نازل</small></div><span className="tp-nozzle-status">{pressed ? 'در حال فشار دادن' : screen.phase === 'fueling' ? 'در حال سوخت‌گیری' : 'آماده'}</span></div>
-    <div className="tp-nozzle-stage"><div className="tp-nozzle-hose-visual" /><div className="tp-nozzle-handle-visual"><div className="tp-nozzle-tip-visual" /><button className="tp-nozzle-press-area" aria-label="برای بنزین زدن نازل را نگه دارید" onPointerDown={(event) => { event.preventDefault(); try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Optional on older browsers. */ } onPress(); }} onPointerUp={(event) => { onRelease(); try { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* Optional on older browsers. */ } }} onPointerCancel={onRelease} onLostPointerCapture={onRelease} onKeyDown={(event) => { if ((event.key === ' ' || event.key === 'Enter') && !pressed) { event.preventDefault(); onPress(); } }} onKeyUp={(event) => { if ((event.key === ' ' || event.key === 'Enter') && pressed) { event.preventDefault(); onRelease(); } }}><span className="tp-trigger" /><strong>{pressed ? 'در حال بنزین زدن…' : 'نگه‌دار و بنزین بزن'}</strong><small>برای توقف، رها کن</small></button><div className="tp-nozzle-grip" /><div className="tp-nozzle-spout" /></div><div className="tp-nozzle-stage-caption"><span>نازل بنزین</span><span>{screen.playerName ? `بازیکن: ${screen.playerName}` : 'روی دسته فشار بده'}</span></div></div>
+    <div className="tp-nozzle-device-head"><span className="tp-nozzle-dot" /><div><strong>دستهٔ بنزین بازی</strong><small>گوشی اول · کنترل نازل</small></div><span className="tp-nozzle-status">{!connected ? 'در انتظار اتصال' : pressed ? 'در حال فشار دادن' : screen.phase === 'fueling' ? 'در حال سوخت‌گیری' : 'آماده'}</span></div>
+    <div className="tp-nozzle-stage"><div className="tp-nozzle-hose-visual" /><div className="tp-nozzle-handle-visual"><div className="tp-nozzle-tip-visual" /><button className="tp-nozzle-press-area" disabled={!connected} aria-label="برای بنزین زدن نازل را نگه دارید" onPointerDown={(event) => { event.preventDefault(); try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Optional on older browsers. */ } onPress(); }} onPointerUp={(event) => { onRelease(); try { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* Optional on older browsers. */ } }} onPointerCancel={onRelease} onLostPointerCapture={onRelease} onKeyDown={(event) => { if ((event.key === ' ' || event.key === 'Enter') && !pressed) { event.preventDefault(); onPress(); } }} onKeyUp={(event) => { if ((event.key === ' ' || event.key === 'Enter') && pressed) { event.preventDefault(); onRelease(); } }}><span className="tp-trigger" /><strong>{pressed ? 'در حال بنزین زدن…' : 'نگه‌دار و بنزین بزن'}</strong><small>برای توقف، رها کن</small></button><div className="tp-nozzle-grip" /><div className="tp-nozzle-spout" /></div><div className="tp-nozzle-stage-caption"><span>نازل بنزین</span><span>{screen.playerName ? `بازیکن: ${screen.playerName}` : 'روی دسته فشار بده'}</span></div></div>
     <div className="tp-nozzle-live"><span className={screen.phase === 'fueling' ? 'live' : ''} />{screen.phase === 'fueling' ? 'پمپ فعال است؛ مقدار روی گوشی دوم بالا می‌رود.' : screen.message}</div>
     <p className="tp-nozzle-safety">نگه‌داشتن دسته، پمپ را فعال می‌کند. فقط گوشی دوم کارت و پرداخت بازی را مدیریت می‌کند.</p>
   </section>;
@@ -90,18 +93,25 @@ function PumpApp() {
   const [newName, setNewName] = useState('');
   const [newPin, setNewPin] = useState('');
   const [newBalance, setNewBalance] = useState('10000');
-  const [room, setRoom] = useState<PumpRoom | null>(() => readJson(ROOM_KEY, null));
-  const [displayRoom, setDisplayRoom] = useState<PumpRoom | null>(() => readJson(DISPLAY_KEY, null));
+  const [room, setRoom] = useState<PumpRoom | null>(null);
+  const [displayRoom, setDisplayRoom] = useState<PumpRoom | null>(null);
   const [displayCode, setDisplayCode] = useState('');
   const [remoteScreen, setRemoteScreen] = useState<PumpScreen>(initialScreen);
   const [nozzleHeld, setNozzleHeld] = useState(false);
+  const [stationReady, setStationReady] = useState(false);
+  const [stationConnected, setStationConnected] = useState(false);
+  const [nozzleConnected, setNozzleConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [roomError, setRoomError] = useState('');
   const timerRef = useRef<number | null>(null);
   const nozzleHeartbeatRef = useRef<number | null>(null);
+  const nozzleLeaseRef = useRef<number | null>(null);
   const nozzleHeldRef = useRef(false);
-  const nozzleSendChainRef = useRef<Promise<void>>(Promise.resolve());
-  const lastNozzleEventRef = useRef(0);
+  const stationPeerRef = useRef<Peer | null>(null);
+  const stationConnRef = useRef<DataConnection | null>(null);
+  const nozzlePeerRef = useRef<Peer | null>(null);
+  const nozzleConnRef = useRef<DataConnection | null>(null);
+  const pumpScreenRef = useRef<PumpScreen>(initialScreen);
   const fuelingRef = useRef<FuelSession | null>(null);
   const authorizedRef = useRef(false);
   const startFuelingRef = useRef<() => void>(() => {});
@@ -109,11 +119,11 @@ function PumpApp() {
 
   useEffect(() => { try { localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles)); } catch { setNotice('حافظهٔ گوشی پر است؛ اطلاعات بازی ذخیره نشد.'); } }, [profiles]);
   useEffect(() => { try { localStorage.setItem(RECEIPTS_KEY, JSON.stringify(receipts.slice(0, 30))); } catch { /* Keep the current session playable. */ } }, [receipts]);
-  useEffect(() => { try { room ? localStorage.setItem(ROOM_KEY, JSON.stringify(room)) : localStorage.removeItem(ROOM_KEY); } catch { /* Pairing remains usable until this tab closes. */ } }, [room]);
-  useEffect(() => { try { displayRoom ? localStorage.setItem(DISPLAY_KEY, JSON.stringify(displayRoom)) : localStorage.removeItem(DISPLAY_KEY); } catch { /* Pairing remains usable until this tab closes. */ } }, [displayRoom]);
   useEffect(() => () => {
     if (timerRef.current !== null) window.clearInterval(timerRef.current);
     if (nozzleHeartbeatRef.current !== null) window.clearInterval(nozzleHeartbeatRef.current);
+    if (nozzleLeaseRef.current !== null) window.clearTimeout(nozzleLeaseRef.current);
+    stationPeerRef.current?.destroy(); nozzlePeerRef.current?.destroy();
   }, []);
   authorizedRef.current = authorized;
 
@@ -128,69 +138,99 @@ function PumpApp() {
     receiptId: latestReceipt?.id || '',
   }), [fueling, latestReceipt, authorized, activeProfile]);
 
-  useEffect(() => {
-    if (!room || screenMode !== 'controller') return;
-    const timeout = window.setTimeout(() => {
-      requestJson(`/api/toy-pump/rooms/${room.code}/state`, {
-        method: 'PUT', headers: { 'X-Pump-Key': room.key }, body: JSON.stringify(pumpScreen),
-      }).catch(() => setRoomError('اتصال نمایشگر قطع شد؛ هر دو گوشی باید به یک سرور وصل باشند.'));
-    }, 250);
-    return () => window.clearTimeout(timeout);
-  }, [room, screenMode, pumpScreen]);
+  pumpScreenRef.current = pumpScreen;
 
   useEffect(() => {
     if (!room || screenMode !== 'controller') return;
-    let live = true;
-    let initialized = false;
-    let polling = false;
-    const poll = async () => {
-      if (polling) return;
-      polling = true;
-      try {
-        const data = await requestJson<{ state: PumpScreen; nozzlePressed: boolean; nozzleEventId: number; nozzleEvents: { id: number; pressed: boolean }[] }>(
-          `/api/toy-pump/rooms/${room.code}/state?after=${lastNozzleEventRef.current}`,
-          { headers: { 'X-Pump-Key': room.key } },
-        );
-        if (!live) return;
-        setNozzleHeld(data.nozzlePressed);
-        if (!initialized) {
-          initialized = true;
-          lastNozzleEventRef.current = data.nozzleEventId;
-          return;
-        }
-        for (const event of data.nozzleEvents) {
-          lastNozzleEventRef.current = event.id;
-          if (event.pressed) {
-            if (!fuelingRef.current) {
-              if (authorizedRef.current) startFuelingRef.current();
-              else setNotice('اول کارت و رمز را روی گوشی نمایشگر تأیید کنید.');
-            }
-          } else if (fuelingRef.current) finishFuelRef.current(fuelingRef.current);
-        }
-        setRoomError('');
-      } catch (error) {
-        if (live) setRoomError(error instanceof Error ? error.message : 'اتصال گوشی نازل قطع شد.');
-      } finally { polling = false; }
+    setStationReady(false); setStationConnected(false);
+    const peer = new Peer(stationPeerId(room.code), peerOptions);
+    stationPeerRef.current = peer;
+    peer.on('open', () => { setStationReady(true); setRoomError(''); });
+    peer.on('connection', (connection) => {
+      if (stationConnRef.current?.open) { connection.close(); return; }
+      stationConnRef.current = connection;
+      connection.on('open', () => {
+        setStationConnected(true); setRoomError('');
+        connection.send({ type: 'state', state: pumpScreenRef.current });
+      });
+      connection.on('data', (message: unknown) => {
+        if (!message || typeof message !== 'object') return;
+        const data = message as { type?: string; pressed?: boolean };
+        if (data.type !== 'nozzle' || typeof data.pressed !== 'boolean') return;
+        setNozzleHeld(data.pressed);
+        if (nozzleLeaseRef.current !== null) window.clearTimeout(nozzleLeaseRef.current);
+        if (data.pressed) {
+          nozzleLeaseRef.current = window.setTimeout(() => {
+            setNozzleHeld(false);
+            if (fuelingRef.current) finishFuelRef.current(fuelingRef.current);
+          }, 1500);
+          if (!fuelingRef.current) {
+            if (authorizedRef.current) startFuelingRef.current();
+            else setNotice('اول کارت و رمز را روی گوشی دوم تأیید کنید.');
+          }
+        } else if (fuelingRef.current) finishFuelRef.current(fuelingRef.current);
+      });
+      connection.on('close', () => {
+        if (stationConnRef.current === connection) stationConnRef.current = null;
+        setStationConnected(false); setNozzleHeld(false);
+        if (nozzleLeaseRef.current !== null) { window.clearTimeout(nozzleLeaseRef.current); nozzleLeaseRef.current = null; }
+        if (fuelingRef.current) finishFuelRef.current(fuelingRef.current);
+      });
+      connection.on('error', () => setRoomError('ارتباط گوشی نازل قطع شد.'));
+    });
+    peer.on('error', (error) => {
+      const message = error.type === 'unavailable-id' ? 'این کد اتصال قبلاً استفاده شده؛ یک کد تازه بسازید.' : 'اتصال مستقیم آماده نشد؛ اینترنت هر دو گوشی را بررسی کنید.';
+      setRoomError(message); setStationReady(false);
+    });
+    return () => {
+      if (nozzleLeaseRef.current !== null) { window.clearTimeout(nozzleLeaseRef.current); nozzleLeaseRef.current = null; }
+      stationConnRef.current?.close(); stationConnRef.current = null;
+      peer.destroy();
+      if (stationPeerRef.current === peer) stationPeerRef.current = null;
+      setStationReady(false); setStationConnected(false); setNozzleHeld(false);
     };
-    void poll();
-    const timer = window.setInterval(poll, 160);
-    return () => { live = false; window.clearInterval(timer); };
   }, [room, screenMode]);
 
   useEffect(() => {
+    if (screenMode === 'controller' && stationConnRef.current?.open) {
+      try { stationConnRef.current.send({ type: 'state', state: pumpScreen }); } catch { setRoomError('ارسال نمایشگر قطع شد.'); }
+    }
+  }, [pumpScreen, screenMode, stationConnected]);
+
+  useEffect(() => {
     if (!displayRoom || screenMode !== 'display') return;
-    let live = true;
-    const poll = async () => {
-      try {
-        const data = await requestJson<{ state: PumpScreen; nozzlePressed: boolean }>(`/api/toy-pump/rooms/${displayRoom.code}/state`, { headers: { 'X-Pump-Key': displayRoom.key } });
-        if (live) { setRemoteScreen(data.state); setRoomError(''); }
-      } catch (error) {
-        if (live) setRoomError(error instanceof Error ? error.message : 'اتصال گوشی نمایشگر برقرار نیست.');
+    const peer = new Peer(peerOptions);
+    nozzlePeerRef.current = peer;
+    peer.on('open', () => {
+      const connection = peer.connect(stationPeerId(displayRoom.code), { reliable: true });
+      nozzleConnRef.current = connection;
+      connection.on('open', () => { setNozzleConnected(true); setRoomError(''); });
+      connection.on('data', (message: unknown) => {
+        if (!message || typeof message !== 'object') return;
+        const data = message as { type?: string; state?: PumpScreen };
+        if (data.type === 'state' && data.state) setRemoteScreen(data.state);
+      });
+      connection.on('close', () => {
+        setNozzleConnected(false); setNozzleHeld(false); nozzleHeldRef.current = false;
+        if (nozzleHeartbeatRef.current !== null) { window.clearInterval(nozzleHeartbeatRef.current); nozzleHeartbeatRef.current = null; }
+        setRoomError('ارتباط با پنل پمپ قطع شد.');
+      });
+      connection.on('error', () => {
+        setNozzleConnected(false); setNozzleHeld(false); nozzleHeldRef.current = false;
+        if (nozzleHeartbeatRef.current !== null) { window.clearInterval(nozzleHeartbeatRef.current); nozzleHeartbeatRef.current = null; }
+        setRoomError('پمپ پیدا نشد؛ کد را بررسی کنید و دوباره وصل شوید.');
+      });
+    });
+    peer.on('error', () => { setNozzleConnected(false); setRoomError('اتصال مستقیم آماده نشد؛ اینترنت هر دو گوشی را بررسی کنید.'); });
+    return () => {
+      if (nozzleHeldRef.current && nozzleConnRef.current?.open) {
+        try { nozzleConnRef.current.send({ type: 'nozzle', pressed: false }); } catch { /* Connection is already closing. */ }
       }
+      nozzleConnRef.current?.close(); nozzleConnRef.current = null;
+      peer.destroy();
+      if (nozzlePeerRef.current === peer) nozzlePeerRef.current = null;
+      setNozzleConnected(false);
     };
-    void poll();
-    const timer = window.setInterval(poll, 900);
-    return () => { live = false; window.clearInterval(timer); };
   }, [displayRoom, screenMode]);
 
   function switchMode(mode: 'controller' | 'display') {
@@ -247,27 +287,25 @@ function PumpApp() {
     timerRef.current = window.setInterval(() => {
       liters = Math.min(target, Math.round((liters + 0.1) * 100) / 100);
       const updated = { ...session, liters, sale: Math.round(liters * PRICE * 100) / 100 };
+      fuelingRef.current = updated;
       setFueling(updated);
       if (liters >= target) finishFuel(updated);
     }, 120);
   }
 
-  function queueNozzleSignal(pressed: boolean, connection = displayRoom) {
-    if (!connection) return;
-    nozzleSendChainRef.current = nozzleSendChainRef.current.catch(() => {}).then(() => requestJson(
-      `/api/toy-pump/rooms/${connection.code}/nozzle`,
-      { method: 'PUT', headers: { 'X-Pump-Key': connection.key }, body: JSON.stringify({ pressed }) },
-    )).then(() => { setRoomError(''); }).catch((error) => {
-      setRoomError(error instanceof Error ? error.message : 'ارتباط نازل با پمپ قطع شد.');
-    });
+  function sendNozzleSignal(pressed: boolean) {
+    const connection = nozzleConnRef.current;
+    if (!connection?.open) { if (pressed) setRoomError('گوشی نازل به پنل پمپ وصل نیست.'); return; }
+    try { connection.send({ type: 'nozzle', pressed }); }
+    catch { setRoomError('ارسال فرمان نازل انجام نشد؛ دوباره اتصال را بررسی کنید.'); }
   }
 
   function pressRemoteNozzle() {
-    if (!displayRoom || nozzleHeldRef.current) return;
-    nozzleHeldRef.current = true; setNozzleHeld(true); queueNozzleSignal(true, displayRoom);
+    if (!displayRoom || !nozzleConnRef.current?.open || nozzleHeldRef.current) return;
+    nozzleHeldRef.current = true; setNozzleHeld(true); sendNozzleSignal(true);
     if (nozzleHeartbeatRef.current !== null) window.clearInterval(nozzleHeartbeatRef.current);
     nozzleHeartbeatRef.current = window.setInterval(() => {
-      if (nozzleHeldRef.current) queueNozzleSignal(true, displayRoom);
+      if (nozzleHeldRef.current) sendNozzleSignal(true);
     }, 500);
   }
 
@@ -275,39 +313,36 @@ function PumpApp() {
     const wasHeld = nozzleHeldRef.current;
     nozzleHeldRef.current = false; setNozzleHeld(false);
     if (nozzleHeartbeatRef.current !== null) { window.clearInterval(nozzleHeartbeatRef.current); nozzleHeartbeatRef.current = null; }
-    if (wasHeld && displayRoom) queueNozzleSignal(false, displayRoom);
+    if (wasHeld) sendNozzleSignal(false);
   }
 
-  async function connectDisplay() {
-    if (!/^\d{6}$/.test(displayCode)) return setRoomError('کد اتصال باید ۶ رقم باشد.');
-    setConnecting(true); setRoomError('');
-    try {
-      const data = await requestJson<{ code: string; displayKey: string; state: PumpScreen }>(`/api/toy-pump/rooms/${displayCode}/join`, { method: 'POST', body: '{}' });
-      setDisplayRoom({ code: data.code, key: data.displayKey }); setRemoteScreen(data.state); setDisplayCode('');
-    } catch (error) { setRoomError(error instanceof Error ? error.message : 'اتصال انجام نشد.'); }
-    finally { setConnecting(false); }
+  function connectDisplay() {
+    if (!/^\d{10}$/.test(displayCode)) return setRoomError('کد اتصال باید ۱۰ رقم باشد.');
+    setConnecting(true); setRoomError(''); setNozzleConnected(false);
+    setDisplayRoom({ code: displayCode }); setRemoteScreen(initialScreen); setDisplayCode('');
+    setConnecting(false);
   }
 
-  async function createDisplayRoom() {
-    setConnecting(true); setRoomError('');
-    try {
-      const data = await requestJson<{ code: string; controllerKey: string }>('/api/toy-pump/rooms', { method: 'POST', body: '{}' });
-      lastNozzleEventRef.current = 0;
-      setRoom({ code: data.code, key: data.controllerKey });
-      setNotice(`کد ${data.code} برای اتصال گوشی نمایشگر آماده است.`);
-    } catch (error) { setRoomError(error instanceof Error ? error.message : 'ساخت کد اتصال انجام نشد.'); }
-    finally { setConnecting(false); }
+  function createDisplayRoom() {
+    setConnecting(true); setRoomError(''); setStationReady(false); setStationConnected(false);
+    const code = pairingCode();
+    setRoom({ code });
+    setNotice(`کد ${code} ساخته شد؛ پس از آماده‌شدن اتصال آن را در گوشی اول وارد کنید.`);
+    setConnecting(false);
   }
 
-  async function disconnectDisplay() {
-    if (room) await requestJson(`/api/toy-pump/rooms/${room.code}`, { method: 'DELETE', headers: { 'X-Pump-Key': room.key } }).catch(() => {});
-    setRoom(null); setDisplayRoom(null); setRoomError(''); setNotice('اتصال گوشی دوم بسته شد.');
+  function disconnectDisplay() {
+    stationConnRef.current?.close(); stationPeerRef.current?.destroy();
+    stationConnRef.current = null; stationPeerRef.current = null;
+    setStationReady(false); setStationConnected(false); setNozzleHeld(false);
+    setRoom(null); setDisplayRoom(null); setRoomError(''); setNotice('اتصال دو گوشی بسته شد.');
   }
 
-  async function leaveDisplay() {
-    if (displayRoom) await requestJson(`/api/toy-pump/rooms/${displayRoom.code}/display`, { method: 'DELETE', headers: { 'X-Pump-Key': displayRoom.key } }).catch(() => {});
+  function leaveDisplay() {
     releaseRemoteNozzle();
-    setDisplayRoom(null); setRemoteScreen(initialScreen); setRoomError('');
+    nozzleConnRef.current?.close(); nozzlePeerRef.current?.destroy();
+    nozzleConnRef.current = null; nozzlePeerRef.current = null;
+    setNozzleConnected(false); setDisplayRoom(null); setRemoteScreen(initialScreen); setRoomError('');
   }
 
   function appendPin(value: string) { if (value === 'clear') setPin(''); else if (value === 'back') setPin((current) => current.slice(0, -1)); else if (pin.length < 8) setPin((current) => current + value); }
@@ -316,11 +351,11 @@ function PumpApp() {
   finishFuelRef.current = finishFuel;
 
   return <main className="tp-app">
-    <header className="tp-topbar"><a className="tp-logo" href="/pump.html" aria-label="صفحهٔ پمپ‌بازی"><span>پ</span><strong>پمپ‌بازی</strong></a><div className="tp-top-caption">شبیه‌ساز امن پمپ‌بنزین برای بازی کودکانه</div><button className="tp-mode-button" onClick={() => switchMode(screenMode === 'controller' ? 'display' : 'controller')}>{screenMode === 'controller' ? 'گوشی اول: دستهٔ بنزین ↗' : '↙ گوشی دوم: پمپ و کارت‌خوان'}</button></header>
+    <header className="tp-topbar"><a className="tp-logo" href="./pump.html" aria-label="صفحهٔ پمپ‌بازی"><span>پ</span><strong>پمپ‌بازی</strong></a><div className="tp-top-caption">شبیه‌ساز امن پمپ‌بنزین برای بازی کودکانه</div><button className="tp-mode-button" onClick={() => switchMode(screenMode === 'controller' ? 'display' : 'controller')}>{screenMode === 'controller' ? 'گوشی اول: دستهٔ بنزین ↗' : '↙ گوشی دوم: پمپ و کارت‌خوان'}</button></header>
     <div className="tp-safety"><span>✳</span> فقط اعتبار و سوختِ بازی است؛ هیچ پرداخت بانکی یا سوخت واقعی انجام نمی‌شود.</div>
 
     {screenMode === 'display' ? <section className="tp-display-page">
-      {!displayRoom ? <div className="tp-join-card"><div className="tp-join-icon">◉</div><p className="tp-kicker">گوشی اول · نازل دستی</p><h1>دستهٔ بنزین</h1><p>اول روی گوشی دوم پمپ و کارت‌خوان را باز کنید و کد اتصال بگیرید؛ سپس کد را اینجا وارد کنید تا دستهٔ بنزین به پمپ وصل شود.</p><form onSubmit={(event) => { event.preventDefault(); void connectDisplay(); }} className="tp-join-form"><label htmlFor="display-code">کد پمپ گوشی دوم</label><input id="display-code" inputMode="numeric" maxLength={6} value={displayCode} onChange={(event) => setDisplayCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="مثلاً ۴۸۲۱۵۰" /><button className="tp-primary" disabled={connecting}>{connecting ? 'در حال اتصال…' : 'اتصال دسته به پمپ'}</button></form>{roomError && <p className="tp-error" role="alert">{roomError}</p>}<small>گوشی اول نقش دستهٔ نازل را دارد؛ گوشی دوم کارت‌خوان و نمایشگر است.</small></div> : <div className="tp-display-connected"><div className="tp-display-heading"><div><span className="tp-kicker">گوشی اول · نازل متصل</span><h1>دستهٔ بنزین بازی</h1></div><button className="tp-quiet-button" onClick={() => void leaveDisplay()}>قطع اتصال</button></div>{roomError && <p className="tp-error">{roomError}</p>}<NozzleRemote screen={remoteScreen} pressed={nozzleHeld} onPress={pressRemoteNozzle} onRelease={releaseRemoteNozzle} /><div className="tp-display-foot"><span className="tp-green-dot" />برای بنزین زدن، دسته را روی این گوشی نگه دارید.</div></div>}
+      {!displayRoom ? <div className="tp-join-card"><div className="tp-join-icon">◉</div><p className="tp-kicker">گوشی اول · نازل دستی</p><h1>دستهٔ بنزین</h1><p>روی گوشی دوم پمپ و کارت‌خوان را باز کنید و کد اتصال را بگیرید؛ سپس کد ۱۰ رقمی را اینجا وارد کنید تا دسته به پمپ وصل شود.</p><form onSubmit={(event) => { event.preventDefault(); connectDisplay(); }} className="tp-join-form"><label htmlFor="display-code">کد پمپ گوشی دوم</label><input id="display-code" inputMode="numeric" maxLength={10} value={displayCode} onChange={(event) => setDisplayCode(event.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="مثلاً ۴۸۲۱۵۰۷۳۹۱" /><button className="tp-primary" disabled={connecting}>{connecting ? 'در حال اتصال…' : 'اتصال دسته به پمپ'}</button></form>{roomError && <p className="tp-error" role="alert">{roomError}</p>}<small>گوشی اول نقش دستهٔ نازل را دارد؛ گوشی دوم کارت‌خوان و نمایشگر است.</small></div> : <div className="tp-display-connected"><div className="tp-display-heading"><div><span className="tp-kicker">گوشی اول · {nozzleConnected ? 'نازل متصل' : 'در حال اتصال به پمپ'}</span><h1>دستهٔ بنزین بازی</h1></div><button className="tp-quiet-button" onClick={() => void leaveDisplay()}>قطع اتصال</button></div>{roomError && <p className="tp-error">{roomError}</p>}<NozzleRemote screen={remoteScreen} pressed={nozzleHeld} connected={nozzleConnected} onPress={pressRemoteNozzle} onRelease={releaseRemoteNozzle} /><div className="tp-display-foot"><span className="tp-green-dot" />برای بنزین زدن، دسته را روی این گوشی نگه دارید.</div></div>}
     </section> : <div className="tp-controller-layout">
       <section className="tp-main-column">
         <div className="tp-heading"><div><p className="tp-kicker">جایگاه بازی شما</p><h1>پمپ را روشن کنیم؟</h1><p>کارت بازی را انتخاب کنید، رمز بزنید و نازل را برای چند لیتر بنزین بازی فعال کنید.</p></div><div className="tp-pump-id"><span>جایگاه</span><strong>۰۱</strong></div></div>
@@ -353,7 +388,7 @@ function PumpApp() {
           <p className="tp-tiny-note">هر لیتر = {money(PRICE)} اعتبار بازی · اعتبار نمایشی، بدون پرداخت واقعی</p>
         </section>
 
-        <section className="tp-card tp-pair-card"><div className="tp-card-title"><div><span className="tp-kicker">دو گوشی، یک بازی</span><h2>اتصال دستهٔ گوشی اول</h2></div><span className="tp-link-icon">⌁</span></div>{room ? <div className="tp-room-ready"><p>این کد را در گوشی اولِ دستهٔ بنزین وارد کنید:</p><strong className="tp-room-code" dir="ltr">{room.code}</strong><div className="tp-room-actions"><button className="tp-primary" onClick={() => { void navigator.clipboard?.writeText(room.code).then(() => setNotice('کد اتصال کپی شد.')).catch(() => setNotice(`کد اتصال: ${room.code}`)); }}>کپی کد</button><button className="tp-quiet-button" onClick={() => void disconnectDisplay()}>بستن اتصال</button></div><small>کد موقت است و پس از ۲ ساعت منقضی می‌شود.</small></div> : <><p className="tp-pair-copy">این گوشی پمپ، کارت‌خوان و نمایشگر است؛ با کد، دستهٔ نازل گوشی اول را وصل کنید.</p><button className="tp-secondary tp-full" onClick={() => void createDisplayRoom()} disabled={connecting}>ساخت کد اتصال دستهٔ گوشی اول</button></>}{roomError && <p className="tp-error">{roomError}</p>}</section>
+        <section className="tp-card tp-pair-card"><div className="tp-card-title"><div><span className="tp-kicker">دو گوشی، یک بازی</span><h2>اتصال دستهٔ گوشی اول</h2></div><span className="tp-link-icon">⌁</span></div>{room ? <div className="tp-room-ready"><p>این کد را در گوشی اولِ دستهٔ بنزین وارد کنید:</p><strong className="tp-room-code" dir="ltr">{room.code}</strong><div className="tp-room-actions"><button className="tp-primary" onClick={() => { void navigator.clipboard?.writeText(room.code).then(() => setNotice('کد اتصال کپی شد.')).catch(() => setNotice(`کد اتصال: ${room.code}`)); }}>کپی کد</button><button className="tp-quiet-button" onClick={() => disconnectDisplay()}>بستن اتصال</button></div><small>{stationConnected ? 'گوشی نازل وصل است؛ پمپ آمادهٔ بازی است.' : stationReady ? 'کد آماده است؛ منتظر اتصال گوشی نازل…' : 'در حال آماده‌کردن اتصال؛ اگر خطا دیدید کد تازه بسازید.'}</small></div> : <><p className="tp-pair-copy">این گوشی پمپ، کارت‌خوان و نمایشگر است؛ با کد، دستهٔ نازل گوشی اول را وصل کنید.</p><button className="tp-secondary tp-full" onClick={() => createDisplayRoom()} disabled={connecting}>ساخت کد اتصال دستهٔ گوشی اول</button></>}{roomError && <p className="tp-error">{roomError}</p>}</section>
 
         <section className="tp-card tp-players-card"><div className="tp-card-title"><div><span className="tp-kicker">بازی گروهی</span><h2>کارت‌های بازیکنان</h2></div><span className="tp-users-icon">♙</span></div><div className="tp-player-list">{profiles.length === 0 ? <p className="tp-empty-users">هنوز کارتی نساخته‌اید.</p> : profiles.map((profile) => <div className="tp-player-row" key={profile.id}><span className="tp-player-avatar">{profile.name.slice(0, 1)}</span><div><strong>{profile.name}</strong><small>کارت ···· {profile.card.slice(-4)}</small></div><b>{money(profile.balance)} <small>اعتبار</small></b></div>)}</div><details className="tp-add-player"><summary>＋ افزودن بازیکن و ساخت کارت</summary><form onSubmit={(event) => void createProfile(event)} className="tp-player-form"><label className="tp-label" htmlFor="new-name">نام بازیکن</label><input id="new-name" value={newName} maxLength={24} onChange={(event) => setNewName(event.target.value)} placeholder="مثلاً آریا" required /><label className="tp-label" htmlFor="new-pin">رمز دلخواه (۴ تا ۸ رقم)</label><input id="new-pin" type="password" inputMode="numeric" maxLength={8} value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="رمز کارت خودش" required /><label className="tp-label" htmlFor="new-balance">اعتبار شروع بازی</label><input id="new-balance" type="number" min="0" max="1000000" value={newBalance} onChange={(event) => setNewBalance(event.target.value)} /><button className="tp-secondary tp-full">ساخت کارت مجازی</button><small>رمز و موجودی فقط روی همین گوشی ذخیره می‌شوند و به نمایشگر دوم فرستاده نمی‌شوند.</small></form></details></section>
 
