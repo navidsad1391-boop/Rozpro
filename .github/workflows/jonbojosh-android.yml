@@ -1,0 +1,47 @@
+name: Build Jonbojosh APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [arena/b1314cbb-rozpro]
+    paths:
+      - 'motion-arcade/**'
+      - '.github/workflows/jonbojosh-android.yml'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: motion-arcade
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: motion-arcade/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - run: npm ci
+      - name: Download pose model
+        run: |
+          mkdir -p public/models
+          curl --fail --location --retry 3 -o public/models/pose_landmarker_lite.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+          echo '59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a  public/models/pose_landmarker_lite.task' | sha256sum --check
+      - name: Build and sync
+        run: npm run android:sync
+        env:
+          VITE_BUNDLED_MODEL: 'true'
+      - name: Build debug APK
+        run: cd android && ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jonbojosh-debug-apk
+          path: motion-arcade/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
