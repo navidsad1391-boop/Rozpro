@@ -19,6 +19,7 @@ import { settingsRouter } from './routes/settings.js';
 import { reportsRouter } from './routes/reports.js';
 import { backupRouter } from './routes/backup.js';
 import { idempotencyMiddleware } from './idempotency.js';
+import { toyPumpRouter } from './routes/toy-pump.js';
 
 process.env.TZ = process.env.TZ || 'Asia/Tehran';
 
@@ -42,7 +43,7 @@ app.use((req, res, next) => {
   }
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Idempotency-Key, X-Rose-Auth');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Idempotency-Key, X-Rose-Auth, X-Pump-Key');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.setHeader('Access-Control-Max-Age', '600');
     return res.sendStatus(204);
@@ -67,6 +68,7 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, database: getDb().kind === 'postgres' ? 'postgresql' : 'postgresql-embedded', mode: process.env.DATABASE_URL ? 'server' : 'embedded' });
 });
 
+app.use('/api/toy-pump', toyPumpRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/services', servicesRouter);
 app.use('/api/categories', categoriesRouter);

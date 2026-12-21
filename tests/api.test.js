@@ -54,7 +54,40 @@ test('ROSE NET integrated API workflow', async (t) => {
   });
   await waitForServer();
 
-  let response = await request('/auth/setup', { method: 'POST', body: { username: 'admin', displayName: 'مدیر آزمون', password: '123' } });
+  let response = await request('/toy-pump/rooms', { method: 'POST', body: {} });
+  assert.equal(response.status, 201);
+  const pumpRoom = response.data;
+  assert.match(pumpRoom.code, /^\d{6}$/);
+  response = await request(`/toy-pump/rooms/${pumpRoom.code}/join`, { method: 'POST', body: {} });
+  assert.equal(response.status, 200);
+  const displayKey = response.data.displayKey;
+  response = await request(`/toy-pump/rooms/${pumpRoom.code}/nozzle`, { method: 'PUT', headers: { 'X-Pump-Key': displayKey }, body: { pressed: true } });
+  assert.equal(response.status, 200);
+  response = await request(`/toy-pump/rooms/${pumpRoom.code}/state?after=0`, { headers: { 'X-Pump-Key': pumpRoom.controllerKey } });
+  assert.equal(response.data.nozzlePressed, true);
+  assert.equal(response.data.nozzleEvents[0].pressed, true);
+  response = await request(`/toy-pump/rooms/${pumpRoom.code}/nozzle`, { method: 'PUT', headers: { 'X-Pump-Key': displayKey }, body: { pressed: false } });
+  assert.equal(response.status, 200);
+  const controllerCannotPressNozzle = await request(`/toy-pump/rooms/${pumpRoom.code}/nozzle`, { method: 'PUT', headers: { 'X-Pump-Key': pumpRoom.controllerKey }, body: { pressed: true } });
+  assert.equal(controllerCannotPressNozzle.status, 403);
+  response = await request(`/toy-pump/rooms/${pumpRoom.code}/state`, {
+    method: 'PUT', headers: { 'X-Pump-Key': pumpRoom.controllerKey },
+    body: { phase: 'fueling', sale: 500, liters: 2, pricePerLiter: 250, playerName: 'بازیکن', message: 'در حال سوخت‌گیری' },
+  });
+  assert.equal(response.status, 200);
+  response = await request(`/toy-pump/rooms/${pumpRoom.code}/state`, { headers: { 'X-Pump-Key': displayKey } });
+  assert.equal(response.status, 200);
+  assert.equal(response.data.state.liters, 2);
+  const displayCannotWrite = await request(`/toy-pump/rooms/${pumpRoom.code}/state`, {
+    method: 'PUT', headers: { 'X-Pump-Key': displayKey }, body: { phase: 'idle' },
+  });
+  assert.equal(displayCannotWrite.status, 403);
+  response = await request(`/toy-pump/rooms/${pumpRoom.code}/display`, { method: 'DELETE', headers: { 'X-Pump-Key': displayKey } });
+  assert.equal(response.status, 200);
+  response = await request(`/toy-pump/rooms/${pumpRoom.code}`, { method: 'DELETE', headers: { 'X-Pump-Key': pumpRoom.controllerKey } });
+  assert.equal(response.status, 200);
+
+  response = await request('/auth/setup', { method: 'POST', body: { username: 'admin', displayName: 'مدیر آزمون', password: '123' } });
   assert.equal(response.status, 400);
   response = await request('/auth/setup', { method: 'POST', body: { username: 'admin', displayName: 'مدیر آزمون', password: 'abcdefgh' } });
   assert.equal(response.status, 400);
